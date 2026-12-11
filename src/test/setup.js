@@ -3,13 +3,15 @@ import { afterEach, beforeEach, vi } from "vitest";
 import { cleanup } from "@testing-library/react";
 
 beforeEach(() => {
-  localStorage.clear();
-  vi.stubGlobal("crypto", {
-    randomUUID: () => "test-record-id"
-  });
+  if (typeof localStorage !== "undefined") {
+    localStorage.clear();
+    vi.stubGlobal("crypto", {
+      randomUUID: () => "test-record-id"
+    });
+  }
 });
 
 afterEach(() => {
-  cleanup();
+  if (typeof document !== "undefined") cleanup();
   vi.unstubAllGlobals();
 });
