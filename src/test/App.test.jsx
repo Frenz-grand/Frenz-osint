@@ -63,8 +63,8 @@ describe("FRENZ GRAND OSINT module workflows", () => {
     await user.type(screen.getByLabelText("Araştırma konusu"), "FRENZ SOFTWARE");
     await user.click(screen.getByRole("button", { name: /Plan oluştur/i }));
     expect(screen.getByText("FRENZ SOFTWARE")).toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(6);
-    expect(screen.getByText(/otomatik gezinme veya veri toplama henüz etkin değil/i)).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(7);
+    expect(screen.getByText(/otomatik web taraması yapmaz/i)).toBeInTheDocument();
   });
 
   it("Username Search requires authorization confirmation before enabling links", async () => {
@@ -98,4 +98,27 @@ describe("FRENZ GRAND OSINT module workflows", () => {
     expect(screen.getByText("İncelendi")).toBeInTheDocument();
     expect(screen.getByText("Bekliyor")).toBeInTheDocument();
   });
+});
+
+
+it("shares UNYI sources with FRENZ Core", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await openModule("UNYI");
+  await user.type(screen.getByLabelText("Kaynak URL'si"), "https://docs.example.org");
+  await user.click(screen.getByRole("button", { name: /Kaynağı kaydet/i }));
+  await user.click(screen.getByRole("button", { name: /Genel bakış/i }));
+  await openModule("FRENZ Core");
+  expect(screen.getByText("docs.example.org")).toBeInTheDocument();
+});
+
+it("saves Blindspot gap reports into the shared workspace", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await openModule("Blindspot Finder");
+  await user.type(screen.getByLabelText("Araştırma özeti"), "Authorized project review");
+  await user.click(screen.getByRole("button", { name: /Boşluk raporunu kaydet/i }));
+  await user.click(screen.getByRole("button", { name: /Genel bakış/i }));
+  await openModule("FRENZ Core");
+  expect(screen.getByText("Araştırma boşluğu değerlendirmesi")).toBeInTheDocument();
 });
