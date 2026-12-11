@@ -103,7 +103,7 @@ function App() {
                 <div className="card-footer"><span className="planned-dot ready-dot" /> {item.status}</div>
               </button>; })}
             </div>
-            <div className="bottom-note"><ShieldCheck size={17} /><span>Bu sürümde araçların yerel iş akışları çalışır. Harici kaynak taraması, otomasyon sunucusu ve kalıcı veritabanı henüz bağlanmadı.</span></div>
+            <div className="bottom-note"><ShieldCheck size={17} /><span>Bu sürümde temel iş akışları tarayıcıda çalışır. Harici kaynak taraması, otomasyon sunucusu ve merkezi veritabanı henüz bağlanmadı.</span></div>
           </section>
         )}
       </main>
@@ -144,7 +144,7 @@ function UNYI({ records, addRecord, removeRecord }) {
     <Panel title={`Araştırma kayıtları · ${records.length}`} icon={Database}>
       {records.length === 0 ? <Empty text="Henüz kaynak eklenmedi. İlk kaydını yukarıdan oluştur." /> : <div className="record-list">{records.map((r)=> <div className="record" key={r.id}><div className="record-main"><strong>{r.host}</strong><a href={r.url} target="_blank" rel="noreferrer">{r.url} <ExternalLink size={12}/></a><p>{r.note || "Not eklenmedi."}</p><small>{r.sourceType}</small></div><button className="icon-button danger-icon" onClick={()=>removeRecord(r.id)} aria-label="Kaydı sil"><Trash2 size={16}/></button></div>)}</div>}
     </Panel>
-    <Notice>Bu sürüm kaynakları senin girdiğin şekilde kaydeder; URL'nin doğruluğunu, içeriğini veya iddiaları bağımsız olarak doğrulamaz. Kayıtlar şu an yalnızca sayfa açıkken bellekte tutulur; sayfa yenilenince silinir.</Notice>
+    <Notice>Kaynak kayıtları bu cihazdaki tarayıcı depolamasında saklanır ve sayfa yenilendiğinde korunur. Başka cihazlarla eşitlenmez. URL'nin doğruluğu, içeriği veya iddialar bağımsız olarak doğrulanmaz.</Notice>
   </>;
 }
 function Empty({ text }) { return <div className="empty-state"><CircleHelp size={20}/><span>{text}</span></div>; }
