@@ -10,5 +10,5 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "frenz-grand-osint"
-database_id = "REPLACE_WITH_YOUR_CLOUDFLARE_D1_DATABASE_ID"
+database_id = "e532aa95-126e-43f1-a617-7352b48a167c"
 migrations_dir = "migrations"
