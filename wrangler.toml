@@ -1,0 +1,14 @@
+name = "frenz-grand-osint"
+main = "worker/index.js"
+compatibility_date = "2026-12-11"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "frenz-grand-osint"
+database_id = "REPLACE_WITH_YOUR_CLOUDFLARE_D1_DATABASE_ID"
+migrations_dir = "migrations"
