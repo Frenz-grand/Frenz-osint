@@ -2,15 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Activity, ArrowUpRight, Search, ShieldCheck, Radar, ScanSearch,
   Workflow, Network, Menu, X, LockKeyhole, Plus, Trash2, ExternalLink,
-  FileText, CircleHelp, CheckCircle2, AlertTriangle, Database, Copy
+  FileText, CircleHelp, Database, Copy, Download, CheckCircle2, Clock3,
+  Filter, Link2, ClipboardList
 } from "lucide-react";
 
 const modules = [
-  { id:"unyi", name:"UNYI", full:"Universal Intelligence Engine", description:"Herkese açık ve izinli kaynaklardan gelen bulguları tek araştırma alanında düzenle.", icon:Radar, status:"İlk araçlar hazır" },
-  { id:"blindspot", name:"Blindspot Finder", full:"Investigation Gap Analysis", description:"Araştırma notlarındaki eksik kanıtları, doğrulama ihtiyaçlarını ve açık soruları belirle.", icon:ScanSearch, status:"İlk araçlar hazır" },
-  { id:"auto", name:"Auto Investigation", full:"Automated Research Workflow", description:"Bir kurum, proje veya dijital varlık için düzenli araştırma planı ve rapor taslağı oluştur.", icon:Workflow, status:"İlk araçlar hazır" },
-  { id:"username", name:"Username Search", full:"Public Profile Discovery", description:"Kendi markana veya yetkili olduğun kuruma ait kullanıcı adlarının herkese açık profil bağlantılarını hazırla.", icon:Search, status:"İlk araçlar hazır" },
-  { id:"core", name:"FRENZ Core", full:"Automation · Search · Analytics", description:"Araştırma kayıtlarını düzenle ve temel analiz özetleri oluştur.", icon:Network, status:"İlk araçlar hazır" },
+  { id:"unyi", name:"UNYI", full:"Universal Intelligence Engine", description:"İzinli açık kaynak bulgularını tek yerde kaydet, sınıflandır ve değerlendir.", icon:Radar, status:"Geliştiriliyor" },
+  { id:"blindspot", name:"Blindspot Finder", full:"Investigation Gap Analysis", description:"Kanıt boşluklarını, doğrulama ihtiyaçlarını ve araştırma risklerini takip et.", icon:ScanSearch, status:"Geliştiriliyor" },
+  { id:"auto", name:"Auto Investigation", full:"Guided Research Workflow", description:"Araştırma planı oluştur, adımları takip et ve ortak çalışma alanına raporla.", icon:Workflow, status:"Geliştiriliyor" },
+  { id:"username", name:"Username Search", full:"Authorized Public Profile Discovery", description:"Kendi veya yetkili olduğun kurum hesapları için herkese açık profil adreslerini kontrol et.", icon:Search, status:"Geliştiriliyor" },
+  { id:"core", name:"FRENZ Core", full:"Workspace · Analytics · Export", description:"Beş modülün kayıtlarını birleştir, filtrele ve dışa aktar.", icon:Network, status:"Geliştiriliyor" },
 ];
 
 const platforms = [
@@ -23,205 +24,95 @@ const platforms = [
   { id:"telegram", label:"Telegram", url:"https://t.me/" },
 ];
 
+function readStored(key, fallback) {
+  try { const value = localStorage.getItem(key); return value ? JSON.parse(value) : fallback; }
+  catch { return fallback; }
+}
+function useStoredState(key, initial) {
+  const [value, setValue] = useState(() => readStored(key, initial));
+  useEffect(() => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage may be unavailable */ } }, [key, value]);
+  return [value, setValue];
+}
 function App() {
   const [active, setActive] = useState("overview");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [records, setRecords] = useState(() => {
-    try {
-      const saved = localStorage.getItem("frenz-osint-records");
-      const parsed = saved ? JSON.parse(saved) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("frenz-osint-records", JSON.stringify(records));
-    } catch {
-      // Storage may be unavailable or full; the current session still works.
-    }
-  }, [records]);
+  const [records, setRecords] = useStoredState("frenz-grand-workspace-v2", []);
   const selected = modules.find((item) => item.id === active);
   const navigate = (id) => { setActive(id); setMenuOpen(false); };
-
-  const addRecord = (record) => setRecords((old) => [{ ...record, id: crypto.randomUUID(), addedAt: new Date().toISOString() }, ...old]);
-  const removeRecord = (id) => setRecords((old) => old.filter((item) => item.id !== id));
+  const addRecord = (record) => setRecords(old => [{ ...record, id: crypto.randomUUID(), createdAt: new Date().toISOString() }, ...old]);
+  const removeRecord = (id) => setRecords(old => old.filter(item => item.id !== id));
 
   return (
     <div className="app-shell">
       <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
-        <div className="brand">
-          <div className="brand-mark">FG</div>
-          <div><strong>FRENZ GRAND</strong><span>OSINT WORKSPACE</span></div>
-          <button className="icon-button close-menu" onClick={() => setMenuOpen(false)} aria-label="Menüyü kapat"><X size={19} /></button>
-        </div>
+        <div className="brand"><div className="brand-mark">FG</div><div><strong>FRENZ GRAND</strong><span>OSINT WORKSPACE</span></div><button className="icon-button close-menu" onClick={() => setMenuOpen(false)} aria-label="Menüyü kapat"><X size={19}/></button></div>
         <div className="side-label">ÇALIŞMA ALANI</div>
-        <button className={`nav-item ${active === "overview" ? "active" : ""}`} onClick={() => navigate("overview")}><Activity size={18} /> Genel Bakış</button>
+        <button className={`nav-item ${active === "overview" ? "active" : ""}`} onClick={() => navigate("overview")}><Activity size={18}/> Genel Bakış</button>
         <div className="side-label module-label">MODÜLLER</div>
-        {modules.map((item) => { const Icon = item.icon; return <button key={item.id} className={`nav-item ${active === item.id ? "active" : ""}`} onClick={() => navigate(item.id)}><Icon size={18} /> <span>{item.name}</span></button>; })}
-        <div className="sidebar-bottom">
-          <div className="safe-note"><ShieldCheck size={17} /><span>Public-source research<br />Yetkili kullanım</span></div>
-          <span className="version">FOUNDATION BUILD · 0.2.0</span>
-        </div>
+        {modules.map(item => { const Icon=item.icon; return <button key={item.id} className={`nav-item ${active===item.id?"active":""}`} onClick={()=>navigate(item.id)}><Icon size={18}/><span>{item.name}</span></button>; })}
+        <div className="sidebar-bottom"><div className="safe-note"><ShieldCheck size={17}/><span>Public-source research<br/>Yetkili kullanım</span></div><span className="version">FOUNDATION BUILD · 0.3.0</span></div>
       </aside>
-      {menuOpen && <button className="scrim" onClick={() => setMenuOpen(false)} aria-label="Menüyü kapat" />}
+      {menuOpen && <button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Menüyü kapat"/>}
       <main className="main-area">
-        <header className="topbar">
-          <button className="icon-button mobile-menu" onClick={() => setMenuOpen(true)} aria-label="Menüyü aç"><Menu size={21} /></button>
-          <div className="breadcrumb">FRENZ GRAND OSINT <span>/</span> {selected ? selected.name : "OVERVIEW"}</div>
-          <div className="top-status"><span className="status-dot" /> FOUNDATION ONLINE</div>
-        </header>
-        {selected ? (
-          <section className="content">
-            <button className="back-link" onClick={() => navigate("overview")}>← Genel bakış</button>
-            <div className="module-hero">
-              <div className="module-icon"><selected.icon size={27} /></div>
-              <div><div className="eyebrow">FRENZ MODULE</div><h1>{selected.name}</h1><p className="module-full">{selected.full}</p></div>
-              <span className="planned-pill ready-pill">{selected.status}</span>
-            </div>
-            {active === "unyi" && <UNYI records={records} addRecord={addRecord} removeRecord={removeRecord} />}
-            {active === "blindspot" && <Blindspot />}
-            {active === "auto" && <AutoInvestigation />}
-            {active === "username" && <UsernameSearch />}
-            {active === "core" && <FrenzCore records={records} />}
-          </section>
-        ) : (
-          <section className="content">
-            <div className="hero">
-              <div className="eyebrow"><span className="eyebrow-line" /> INTELLIGENCE RESEARCH PLATFORM</div>
-              <h1>Research deeper.<br /><em>See the bigger picture.</em></h1>
-              <p>Herkese açık kaynaklarla araştırma, ilişkilendirme ve analiz için bağımsız çalışma alanı.</p>
-              <div className="hero-tags"><span><ShieldCheck size={14} /> Yetkili kullanım</span><span><Activity size={14} /> Modüler mimari</span><span><LockKeyhole size={14} /> Kontrollü veri</span></div>
-            </div>
-            <div className="section-heading"><div><div className="eyebrow">YOUR TOOLKIT</div><h2>Çalışma modülleri</h2></div><span className="module-count">05 MODULES</span></div>
-            <div className="module-grid">
-              {modules.map((item, index) => { const Icon = item.icon; return <button className="module-card" key={item.id} onClick={() => navigate(item.id)}>
-                <div className="card-top"><div className="card-icon"><Icon size={20} /></div><ArrowUpRight size={17} className="card-arrow" /></div>
-                <div className="card-index">0{index + 1} / MODULE</div><h3>{item.name}</h3><div className="card-full">{item.full}</div><p>{item.description}</p>
-                <div className="card-footer"><span className="planned-dot ready-dot" /> {item.status}</div>
-              </button>; })}
-            </div>
-            <div className="bottom-note"><ShieldCheck size={17} /><span>Bu sürümde temel iş akışları tarayıcıda çalışır. Harici kaynak taraması, otomasyon sunucusu ve merkezi veritabanı henüz bağlanmadı.</span></div>
-          </section>
-        )}
+        <header className="topbar"><button className="icon-button mobile-menu" onClick={()=>setMenuOpen(true)} aria-label="Menüyü aç"><Menu size={21}/></button><div className="breadcrumb">FRENZ GRAND OSINT <span>/</span> {selected?selected.name:"OVERVIEW"}</div><div className="top-status"><span className="status-dot"/> LOCAL WORKSPACE</div></header>
+        {selected ? <section className="content">
+          <button className="back-link" onClick={()=>navigate("overview")}>← Genel bakış</button>
+          <div className="module-hero"><div className="module-icon"><selected.icon size={27}/></div><div><div className="eyebrow">FRENZ MODULE</div><h1>{selected.name}</h1><p className="module-full">{selected.full}</p></div><span className="planned-pill ready-pill">{selected.status}</span></div>
+          {active==="unyi" && <UNYI records={records} addRecord={addRecord} removeRecord={removeRecord}/>}
+          {active==="blindspot" && <Blindspot addRecord={addRecord}/>}
+          {active==="auto" && <AutoInvestigation addRecord={addRecord}/>}
+          {active==="username" && <UsernameSearch addRecord={addRecord}/>}
+          {active==="core" && <FrenzCore records={records} removeRecord={removeRecord}/>}
+        </section> : <section className="content">
+          <div className="hero"><div className="eyebrow"><span className="eyebrow-line"/> INTELLIGENCE RESEARCH PLATFORM</div><h1>Research deeper.<br/><em>See the bigger picture.</em></h1><p>İzinli açık kaynak araştırması, bulgu takibi ve analiz için birleşik çalışma alanı.</p><div className="hero-tags"><span><ShieldCheck size={14}/> Yetkili kullanım</span><span><Activity size={14}/> 5 bağlantılı modül</span><span><Database size={14}/> Ortak kayıt alanı</span></div></div>
+          <div className="section-heading"><div><div className="eyebrow">YOUR TOOLKIT</div><h2>Çalışma modülleri</h2></div><span className="module-count">05 MODULES</span></div>
+          <div className="module-grid">{modules.map((item,index)=>{const Icon=item.icon;return <button className="module-card" key={item.id} onClick={()=>navigate(item.id)}><div className="card-top"><div className="card-icon"><Icon size={20}/></div><ArrowUpRight size={17} className="card-arrow"/></div><div className="card-index">0{index+1} / MODULE</div><h3>{item.name}</h3><div className="card-full">{item.full}</div><p>{item.description}</p><div className="card-footer"><span className="planned-dot ready-dot"/> {item.status}</div></button>;})}</div>
+          <div className="workspace-strip"><div><strong>{records.length}</strong><span>Ortak çalışma kaydı</span></div><div><strong>5/5</strong><span>Modül bağlantısı</span></div><button className="secondary-button" onClick={()=>navigate("core")}>Çalışma alanını aç <ArrowUpRight size={14}/></button></div>
+          <div className="bottom-note"><ShieldCheck size={17}/><span>Bu sürüm modüller arası ortak yerel kayıt, takip ve analiz sağlar. Harici kaynak taraması, sunucu otomasyonu ve merkezi veritabanı henüz bağlı değildir.</span></div>
+        </section>}
       </main>
     </div>
   );
 }
-
-function Panel({ title, icon: Icon = FileText, children }) {
-  return <div className="panel tool-panel"><div className="tool-title"><Icon size={18} /><h2>{title}</h2></div>{children}</div>;
+function Panel({title,icon:Icon=FileText,children}){return <div className="panel tool-panel"><div className="tool-title"><Icon size={18}/><h2>{title}</h2></div>{children}</div>;}
+function Field({label,value,onChange,placeholder,multiline=false}){return <label className="field"><span>{label}</span>{multiline?<textarea value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder} rows={4}/>:<input value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder}/>}</label>;}
+function Notice({children,warning=false}){return <div className={`notice ${warning?"notice-warning":""}`}><LockKeyhole size={17}/><span>{children}</span></div>;}
+function Empty({text}){return <div className="empty-state"><CircleHelp size={20}/><span>{text}</span></div>;}
+function UNYI({records,addRecord,removeRecord}){
+  const [url,setUrl]=useState("");const [note,setNote]=useState("");const [sourceType,setSourceType]=useState("Resmî web kaynağı");const [confidence,setConfidence]=useState("Orta");const [error,setError]=useState("");
+  const submit=()=>{let parsed;try{parsed=new URL(url);}catch{setError("Geçerli ve tam bir URL gir. Örnek: https://example.org");return;}if(!["http:","https:"].includes(parsed.protocol)){setError("Yalnızca HTTP veya HTTPS kaynakları eklenebilir.");return;}if(records.some(r=>r.url===parsed.href)){setError("Bu kaynak çalışma alanında zaten kayıtlı.");return;}addRecord({module:"UNYI",kind:"source",title:parsed.hostname,url:parsed.href,host:parsed.hostname,note:note.trim(),sourceType,confidence,status:"İncelenecek"});setUrl("");setNote("");setError("");};
+  const own=records.filter(r=>r.module==="UNYI");
+  return <><Panel title="Kaynak ve bulgu kaydı" icon={Radar}><p className="tool-intro">İncelemeye yetkili olduğun herkese açık kaynağı kaydet. Her kayıt ortak FRENZ çalışma alanında diğer modüller tarafından da görülebilir.</p><Field label="Kaynak URL'si" value={url} onChange={setUrl} placeholder="https://example.org/report"/><label className="field"><span>Kaynak türü</span><select value={sourceType} onChange={e=>setSourceType(e.target.value)}><option>Resmî web kaynağı</option><option>Resmî belge</option><option>Teknik dokümantasyon</option><option>Haber / rapor</option><option>Diğer</option></select></label><label className="field"><span>Güven düzeyi (senin değerlendirmen)</span><select value={confidence} onChange={e=>setConfidence(e.target.value)}><option>Düşük</option><option>Orta</option><option>Yüksek</option><option>Henüz değerlendirilmedi</option></select></label><Field label="Bulgu / not" value={note} onChange={setNote} placeholder="Kaynağın hangi bilgiyi desteklediğini, sınırlarını ve bağlamını yaz..." multiline/>{error&&<p className="form-error">{error}</p>}<button className="primary-button" onClick={submit}><Plus size={16}/> Kaynağı kaydet</button></Panel>
+  <Panel title={`UNYI kaynakları · ${own.length}`} icon={Database}>{own.length===0?<Empty text="Henüz kaynak eklenmedi. İlk kaydını yukarıdan oluştur."/>:<div className="record-list">{own.map(r=><Record key={r.id} item={r} onRemove={removeRecord}/>)}</div>}</Panel><Notice>Güven düzeyi kullanıcı değerlendirmesidir; sistem kaynağın doğruluğunu otomatik teyit etmez. Kayıtlar bu cihazın tarayıcısında saklanır.</Notice></>;
 }
-function Field({ label, value, onChange, placeholder, multiline = false }) {
-  return <label className="field"><span>{label}</span>{multiline ? <textarea value={value} onChange={(e)=>onChange(e.target.value)} placeholder={placeholder} rows={4} /> : <input value={value} onChange={(e)=>onChange(e.target.value)} placeholder={placeholder} />}</label>;
+function Record({item,onRemove}){return <div className="record"><div className="record-main"><strong>{item.title||item.module}</strong>{item.url&&<a href={item.url} target="_blank" rel="noreferrer">{item.url} <ExternalLink size={12}/></a>}<p>{item.note||item.detail||"Açıklama eklenmedi."}</p><small>{[item.module,item.sourceType,item.confidence,item.status].filter(Boolean).join(" · ")}</small></div><button className="icon-button danger-icon" onClick={()=>onRemove(item.id)} aria-label="Kaydı sil"><Trash2 size={16}/></button></div>;}
+function Blindspot({addRecord}){
+  const [summary,setSummary]=useStoredState("frenz-blindspot-summary","");const [checks,setChecks]=useStoredState("frenz-blindspot-checks",{sources:false,dates:false,corroboration:false,counter:false,scope:false,confidence:false});
+  const items=[["sources","Her önemli iddia için kaynak bağlantısı eklendi"],["dates","Kaynakların yayın / erişim tarihleri kontrol edildi"],["corroboration","Önemli bulgular bağımsız kaynaklarla karşılaştırıldı"],["counter","Çelişen veya alternatif açıklamalar arandı"],["scope","Araştırmanın kapsamı ve sınırları açıklandı"],["confidence","Kesin bilgi ile varsayım birbirinden ayrıldı"]];
+  const missing=items.filter(([id])=>!checks[id]);const save=()=>{if(!summary.trim())return;addRecord({module:"Blindspot Finder",kind:"gap-analysis",title:"Araştırma boşluğu değerlendirmesi",detail:summary.trim(),note:missing.length?missing.map(x=>x[1]).join("; "):"Kontrol listesi tamamlandı",status:missing.length?"Açık boşluklar var":"Kontrol listesi tamamlandı",gaps:missing.map(x=>x[0])});};
+  return <><Panel title="Araştırma boşluğu analizi" icon={ScanSearch}><p className="tool-intro">Özetini ve doğrulama durumunu takip et. Eksik adımlar rapor olarak ortak çalışma alanına eklenebilir.</p><Field label="Araştırma özeti" value={summary} onChange={setSummary} placeholder="Araştırmanın amacı, bulgular ve ulaşılan sonuçlar..." multiline/><div className="check-list">{items.map(([id,label])=><label className="check-row" key={id}><input type="checkbox" checked={!!checks[id]} onChange={e=>setChecks(old=>({...old,[id]:e.target.checked}))}/><span>{label}</span></label>)}</div><div className="analysis-result"><div><strong>{missing.length}</strong><span>kontrol adımı eksik</span></div><div><strong>{items.length-missing.length}/{items.length}</strong><span>kontrol tamamlandı</span></div></div><button className="primary-button" disabled={!summary.trim()} onClick={save}><Plus size={16}/> Boşluk raporunu kaydet</button>{summary.trim()&&<div className="result-box"><strong>Önerilen sonraki adımlar</strong>{missing.length?<ul>{missing.map(([id,label])=><li key={id}>{label}</li>)}</ul>:<p>Tüm kontrol adımları işaretlendi. Bu, araştırmanın kesin veya eksiksiz olduğunu kanıtlamaz.</p>}</div>}</Panel><Notice>Kontrol listesi kullanıcı girdisine dayanır; dış kaynakları otomatik taramaz. Kaydedilen boşluk raporları FRENZ Core'da görünür.</Notice></>;
 }
-function Notice({ children, warning = false }) {
-  return <div className={`notice ${warning ? "notice-warning" : ""}`}><LockKeyhole size={17} /><span>{children}</span></div>;
+function AutoInvestigation({addRecord}){
+  const [subject,setSubject]=useState("");const [kind,setKind]=useState("Kurum / kuruluş");const [goal,setGoal]=useState("Genel açık kaynak araştırması");const [plan,setPlan]=useStoredState("frenz-auto-plan",null);const [done,setDone]=useStoredState("frenz-auto-done",{});
+  const steps=["Araştırma kapsamını ve yetki sınırını yazılı olarak belirle","Kurumun / projenin resmî web sitesi ve yayınlarını incele","Kamuya açık teknik ve dokümantasyon kaynaklarını topla","Bulguları kaynak URL'si ve tarih bilgisiyle UNYI'ye kaydet","Önemli iddiaları bağımsız kaynaklarla çapraz kontrol et","Blindspot Finder ile eksik kanıtları ve belirsizlikleri değerlendir","Kaynakları, yöntemleri ve sınırlamaları içeren raporu hazırla"];
+  const create=()=>{if(!subject.trim())return;setPlan({subject:subject.trim(),kind,goal,steps});setDone({});};
+  const completed=plan?steps.filter((_,i)=>done[i]).length:0;
+  const save=()=>{if(!plan)return;addRecord({module:"Auto Investigation",kind:"research-plan",title:plan.subject,detail:plan.goal,note:steps.map((s,i)=>`${done[i]?"[x]":"[ ]"} ${s}`).join("\n"),status:`${completed}/${steps.length} adım tamamlandı`});};
+  return <><Panel title="Araştırma planlayıcı" icon={Workflow}><p className="tool-intro">Kendi varlığın, kurumun veya açıkça izin aldığın proje için araştırma planı oluştur ve ilerlemeyi takip et.</p><Field label="Araştırma konusu" value={subject} onChange={setSubject} placeholder="Örn. FRENZ SOFTWARE"/><label className="field"><span>Konu türü</span><select value={kind} onChange={e=>setKind(e.target.value)}><option>Kurum / kuruluş</option><option>Proje / ürün</option><option>Kendi dijital varlığım</option><option>Resmî kamu verisi</option></select></label><label className="field"><span>Araştırma hedefi</span><select value={goal} onChange={e=>setGoal(e.target.value)}><option>Genel açık kaynak araştırması</option><option>Dijital ayak izi ve resmî varlık envanteri</option><option>Güvenlik duruşu (izinli varlıklar)</option><option>Kaynak ve doküman incelemesi</option></select></label><button className="primary-button" onClick={create} disabled={!subject.trim()}><Workflow size={16}/> Plan oluştur</button></Panel>
+  {plan&&<Panel title="Araştırma ilerlemesi" icon={ClipboardList}><div className="plan-meta"><strong>{plan.subject}</strong><span>{plan.kind} · {plan.goal}</span></div><div className="progress-track"><span style={{width:`${completed/steps.length*100}%`}}/></div><p className="progress-label">{completed}/{steps.length} adım tamamlandı</p><div className="check-list">{plan.steps.map((s,i)=><label className="check-row" key={i}><input type="checkbox" checked={!!done[i]} onChange={e=>setDone(old=>({...old,[i]:e.target.checked}))}/><span>{s}</span></label>)}</div><button className="primary-button" onClick={save}><Plus size={16}/> Plan durumunu ortak alana kaydet</button></Panel>}
+  <Notice>Plan adımları rehber niteliğindedir. Araç otomatik web taraması yapmaz; UNYI ve Blindspot Finder ile birlikte manuel araştırma iş akışı sağlar.</Notice></>;
 }
-function UNYI({ records, addRecord, removeRecord }) {
-  const [url, setUrl] = useState("");
-  const [note, setNote] = useState("");
-  const [sourceType, setSourceType] = useState("Web sayfası");
-  const [error, setError] = useState("");
-  const submit = () => {
-    let parsed;
-    try { parsed = new URL(url); } catch { setError("Geçerli ve tam bir URL gir. Örnek: https://example.org"); return; }
-    if (!["http:", "https:"].includes(parsed.protocol)) { setError("Yalnızca HTTP veya HTTPS kaynakları eklenebilir."); return; }
-    addRecord({ url: parsed.href, host: parsed.hostname, note: note.trim(), sourceType, module: "UNYI" });
-    setUrl(""); setNote(""); setError("");
-  };
-  return <>
-    <Panel title="Kaynak ve bulgu kaydı" icon={Radar}>
-      <p className="tool-intro">Araştırmanda kullanmaya yetkili olduğun herkese açık bir kaynağı ve bu kaynaktan çıkardığın notu kaydet.</p>
-      <Field label="Kaynak URL'si" value={url} onChange={setUrl} placeholder="https://example.org/report" />
-      <label className="field"><span>Kaynak türü</span><select value={sourceType} onChange={(e)=>setSourceType(e.target.value)}><option>Web sayfası</option><option>Resmî belge</option><option>Teknik dokümantasyon</option><option>Haber / rapor</option><option>Diğer</option></select></label>
-      <Field label="Bulgu / not" value={note} onChange={setNote} placeholder="Kaynağın hangi bilgiyi desteklediğini yaz..." multiline />
-      {error && <p className="form-error">{error}</p>}
-      <button className="primary-button" onClick={submit}><Plus size={16}/> Kaynağı kaydet</button>
-    </Panel>
-    <Panel title={`Araştırma kayıtları · ${records.length}`} icon={Database}>
-      {records.length === 0 ? <Empty text="Henüz kaynak eklenmedi. İlk kaydını yukarıdan oluştur." /> : <div className="record-list">{records.map((r)=> <div className="record" key={r.id}><div className="record-main"><strong>{r.host}</strong><a href={r.url} target="_blank" rel="noreferrer">{r.url} <ExternalLink size={12}/></a><p>{r.note || "Not eklenmedi."}</p><small>{r.sourceType}</small></div><button className="icon-button danger-icon" onClick={()=>removeRecord(r.id)} aria-label="Kaydı sil"><Trash2 size={16}/></button></div>)}</div>}
-    </Panel>
-    <Notice>Kaynak kayıtları bu cihazdaki tarayıcı depolamasında saklanır ve sayfa yenilendiğinde korunur. Başka cihazlarla eşitlenmez. URL'nin doğruluğu, içeriği veya iddialar bağımsız olarak doğrulanmaz.</Notice>
-  </>;
-}
-function Empty({ text }) { return <div className="empty-state"><CircleHelp size={20}/><span>{text}</span></div>; }
-
-function Blindspot() {
-  const [summary, setSummary] = useState("");
-  const [checks, setChecks] = useState({ sources:false, dates:false, corroboration:false, counter:false, scope:false, confidence:false });
-  const items = [
-    ["sources","Her önemli iddia için kaynak bağlantısı eklendi"],
-    ["dates","Kaynakların yayın / erişim tarihleri kontrol edildi"],
-    ["corroboration","Önemli bulgular bağımsız kaynaklarla karşılaştırıldı"],
-    ["counter","Çelişen veya alternatif açıklamalar arandı"],
-    ["scope","Araştırmanın kapsamı ve sınırları açıklandı"],
-    ["confidence","Kesin bilgi ile varsayım birbirinden ayrıldı"],
-  ];
-  const missing = items.filter(([id])=>!checks[id]);
-  return <>
-    <Panel title="Araştırma boşluğu analizi" icon={ScanSearch}>
-      <p className="tool-intro">Araştırma özetini gir ve kontrol listesini işaretle. Araç, eksik kalan doğrulama adımlarını belirler.</p>
-      <Field label="Araştırma özeti" value={summary} onChange={setSummary} placeholder="Araştırmanın amacı, bulgular ve ulaşılan sonuçlar..." multiline />
-      <div className="check-list">{items.map(([id,label])=><label className="check-row" key={id}><input type="checkbox" checked={checks[id]} onChange={(e)=>setChecks(old=>({...old,[id]:e.target.checked}))}/><span>{label}</span></label>)}</div>
-      <div className="analysis-result"><div><strong>{missing.length}</strong><span>kontrol adımı eksik</span></div><div><strong>{items.length-missing.length}/{items.length}</strong><span>kontrol tamamlandı</span></div></div>
-      {summary.trim() && <div className="result-box"><strong>Önerilen sonraki adımlar</strong>{missing.length ? <ul>{missing.map(([id,label])=><li key={id}>{label}</li>)}</ul> : <p>Kontrol listesindeki tüm adımlar işaretlendi. Bu, araştırmanın kesin veya eksiksiz olduğu anlamına gelmez; bulguları ayrıca değerlendir.</p>}</div>}
-    </Panel>
-    <Notice>Blindspot Finder bu sürümde verdiğin özete ve kontrol listesine göre çalışır; dış kaynakları otomatik taramaz ve araştırmanın doğruluğunu garanti etmez.</Notice>
-  </>;
-}
-function AutoInvestigation() {
-  const [subject,setSubject]=useState("");
-  const [kind,setKind]=useState("Kurum / kuruluş");
-  const [goal,setGoal]=useState("Genel açık kaynak araştırması");
-  const [plan,setPlan]=useState(null);
-  const steps = ["Araştırma kapsamını ve yetki sınırını yazılı olarak belirle","Kurumun / projenin resmî web sitesi ve yayınlarını incele","Kamuya açık teknik ve dokümantasyon kaynaklarını topla","Bulguları kaynak URL'si ve tarih bilgisiyle kaydet","Önemli iddiaları bağımsız kaynaklarla çapraz kontrol et","Belirsizlikleri, kapsam dışı alanları ve sonuçları raporla"];
-  const create = () => { if (!subject.trim()) return; setPlan({subject:subject.trim(),kind,goal,steps}); };
-  return <>
-    <Panel title="Araştırma planlayıcı" icon={Workflow}>
-      <p className="tool-intro">Kurum, proje veya sana ait / değerlendirme iznin bulunan dijital varlık için adım adım açık kaynak araştırma planı oluştur.</p>
-      <Field label="Araştırma konusu" value={subject} onChange={setSubject} placeholder="Örn. FRENZ SOFTWARE" />
-      <label className="field"><span>Konu türü</span><select value={kind} onChange={(e)=>setKind(e.target.value)}><option>Kurum / kuruluş</option><option>Proje / ürün</option><option>Kendi dijital varlığım</option><option>Resmî kamu verisi</option></select></label>
-      <label className="field"><span>Araştırma hedefi</span><select value={goal} onChange={(e)=>setGoal(e.target.value)}><option>Genel açık kaynak araştırması</option><option>Dijital ayak izi ve resmî varlık envanteri</option><option>Güvenlik duruşu (izinli varlıklar)</option><option>Kaynak ve doküman incelemesi</option></select></label>
-      <button className="primary-button" onClick={create} disabled={!subject.trim()}><Workflow size={16}/> Plan oluştur</button>
-    </Panel>
-    {plan && <Panel title="Oluşturulan araştırma planı" icon={FileText}><div className="plan-meta"><strong>{plan.subject}</strong><span>{plan.kind} · {plan.goal}</span></div><ol className="plan-list">{plan.steps.map((s,i)=><li key={i}>{s}</li>)}</ol><button className="secondary-button" onClick={()=>navigator.clipboard?.writeText(`FRENZ OSINT — Araştırma planı\nKonu: ${plan.subject}\nTür: ${plan.kind}\nHedef: ${plan.goal}\n\n${plan.steps.map((s,i)=>`${i+1}. ${s}`).join("\n")}`)}><Copy size={15}/> Planı kopyala</button></Panel>}
-    <Notice>Bu araç şu an plan ve kontrol adımları üretir; web üzerinde otomatik gezinme veya veri toplama henüz etkin değil.</Notice>
-  </>;
-}
-function UsernameSearch() {
-  const [handle,setHandle]=useState("");
-  const [confirmed,setConfirmed]=useState(false);
-  const clean=handle.trim().replace(/^@/,"");
-  const valid=/^[a-zA-Z0-9._-]{1,30}$/.test(clean);
+function UsernameSearch({addRecord}){
+  const [handle,setHandle]=useState("");const [confirmed,setConfirmed]=useState(false);const [saved,setSaved]=useState(false);const clean=handle.trim().replace(/^@/,"");const valid=/^[a-zA-Z0-9._-]{1,30}$/.test(clean);
   const links=useMemo(()=>platforms.map(p=>({...p,href:p.url+encodeURIComponent(clean)})),[clean]);
-  return <>
-    <Panel title="Herkese açık profil bağlantıları" icon={Search}>
-      <p className="tool-intro">Yalnızca kendi kullanıcı adın veya yönetme / inceleme iznin bulunan marka ve kurum hesapları için kullan.</p>
-      <Field label="Kullanıcı adı" value={handle} onChange={v=>{setHandle(v);setConfirmed(false);}} placeholder="ornek_kullanici" />
-      <label className="check-row consent-row"><input type="checkbox" checked={confirmed} onChange={(e)=>setConfirmed(e.target.checked)}/><span>Bu hesabı aramak için yetkim var veya hesap bana / temsil ettiğim kuruma ait.</span></label>
-      {!valid && handle.trim() && <p className="form-error">Kullanıcı adı 1–30 karakter olmalı; harf, rakam, nokta, alt çizgi veya tire kullan.</p>}
-      <div className="profile-links">{links.map(p=><a className={`profile-link ${!valid||!confirmed?"disabled":""}`} key={p.id} href={valid&&confirmed?p.href:undefined} target="_blank" rel="noreferrer" onClick={e=>{if(!valid||!confirmed)e.preventDefault();}}><span>{p.label}</span><ExternalLink size={14}/></a>)}</div>
-    </Panel>
-    <Notice warning>Bu bağlantılar platformlarda arama yapmaz; yalnızca profil adresi adaylarını açar. Profilin varlığını doğrulamaz. Aynı kullanıcı adının farklı platformlarda bulunması aynı kişiye ait olduklarını kanıtlamaz. Özel kişileri takip etmek, kimlik tespiti veya kişisel bilgi toplamak için kullanma.</Notice>
-  </>;
+  const save=()=>{if(!valid||!confirmed)return;addRecord({module:"Username Search",kind:"authorized-profile-check",title:clean,detail:"Yetkili hesap için herkese açık profil adresi adayları",note:"Bağlantılar aday URL'leridir; profil varlığı doğrulanmadı.",status:"Manuel kontrol bekliyor"});setSaved(true);};
+  return <><Panel title="Herkese açık profil bağlantıları" icon={Search}><p className="tool-intro">Yalnızca kendi kullanıcı adın veya yönetme / inceleme iznin bulunan marka ve kurum hesapları için kullan.</p><Field label="Kullanıcı adı" value={handle} onChange={v=>{setHandle(v);setConfirmed(false);setSaved(false);}} placeholder="ornek_kullanici"/><label className="check-row consent-row"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/><span>Bu hesabı incelemek için yetkim var veya hesap bana / temsil ettiğim kuruma ait.</span></label>{!valid&&handle.trim()&&<p className="form-error">Kullanıcı adı 1–30 karakter olmalı; harf, rakam, nokta, alt çizgi veya tire kullan.</p>}<div className="profile-links">{links.map(p=><a className={`profile-link ${!valid||!confirmed?"disabled":""}`} key={p.id} href={valid&&confirmed?p.href:undefined} target="_blank" rel="noreferrer" onClick={e=>{if(!valid||!confirmed)e.preventDefault();}}><span>{p.label}</span><ExternalLink size={14}/></a>)}</div><button className="primary-button" disabled={!valid||!confirmed} onClick={save}><Plus size={16}/> Kontrol kaydını ortak alana ekle</button>{saved&&<p className="success-note"><CheckCircle2 size={15}/> Kontrol kaydı FRENZ Core'a eklendi.</p>}</Panel><Notice warning>Bağlantılar platformlarda arama yapmaz ve profilin varlığını doğrulamaz. Aynı kullanıcı adının farklı platformlarda bulunması aynı kişiye ait olduklarını kanıtlamaz. Özel kişileri tanımlamak veya takip etmek için kullanma.</Notice></>;
 }
-function FrenzCore({ records }) {
-  const [text,setText]=useState("");
-  const parsed=useMemo(()=>text.split("\n").map(s=>s.trim()).filter(Boolean).map(line=>{const [category="Belirtilmedi",status="İncelenecek",detail=""]=line.split("|").map(x=>x.trim());return {category,status,detail};}),[text]);
-  const categories=useMemo(()=>Object.entries(parsed.reduce((a,r)=>(a[r.category]=(a[r.category]||0)+1,a),{})),[parsed]);
-  const statuses=useMemo(()=>Object.entries(parsed.reduce((a,r)=>(a[r.status]=(a[r.status]||0)+1,a),{})),[parsed]);
-  return <>
-    <Panel title="Araştırma veri özeti" icon={Network}>
-      <p className="tool-intro">Her satıra kategori | durum | kısa not biçiminde bir kayıt gir. FRENZ Core temel sayım ve dağılım özeti çıkarır.</p>
-      <Field label="Kayıtlar" value={text} onChange={setText} placeholder={"Domain | İncelendi | Resmî site\nDoküman | Doğrulanacak | Güvenlik politikası\nRapor | Bekliyor | Yıllık rapor"} multiline />
-      <div className="core-stats"><div><strong>{parsed.length}</strong><span>Toplam kayıt</span></div><div><strong>{categories.length}</strong><span>Kategori</span></div><div><strong>{records.length}</strong><span>UNYI kaynak kaydı</span></div></div>
-      {parsed.length>0 && <div className="core-columns"><div><strong>Kategoriler</strong>{categories.map(([k,v])=><p key={k}>{k}<b>{v}</b></p>)}</div><div><strong>Durumlar</strong>{statuses.map(([k,v])=><p key={k}>{k}<b>{v}</b></p>)}</div></div>}
-    </Panel>
-    <Notice>Bu, tarayıcı içinde çalışan hafif bir analiz önizlemesidir. n8n, Elasticsearch ve Kibana sunucularına henüz bağlanmadı; veriler kalıcı olarak saklanmaz.</Notice>
-  </>;
+function FrenzCore({records,removeRecord}){
+  const [filter,setFilter]=useState("Tümü");const [query,setQuery]=useState("");
+  const modulesInRecords=[...new Set(records.map(r=>r.module))];const visible=records.filter(r=>(filter==="Tümü"||r.module===filter)&&(`${r.title} ${r.detail||""} ${r.note||""}`.toLowerCase().includes(query.toLowerCase())));
+  const counts=modules.map(m=>({name:m.name,count:records.filter(r=>r.module===m.name).length}));
+  const exportData=()=>{const payload={product:"FRENZ GRAND OSINT",exportedAt:new Date().toISOString(),records};const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="frenz-grand-workspace.json";a.click();URL.revokeObjectURL(url);};
+  return <><Panel title="Birleşik çalışma alanı" icon={Network}><p className="tool-intro">Beş modülden gelen kayıtlar burada birleşir. Modül, durum ve metin üzerinden filtreleyebilir; çalışma alanını JSON olarak dışa aktarabilirsin.</p><div className="core-stats"><div><strong>{records.length}</strong><span>Toplam kayıt</span></div><div><strong>{modulesInRecords.length}/5</strong><span>Veri üreten modül</span></div><div><strong>{records.filter(r=>/açık|bekliyor|incelenecek/i.test(r.status||"")).length}</strong><span>Takip gereken</span></div></div><div className="module-count-list">{counts.map(c=><div key={c.name}><span>{c.name}</span><b>{c.count}</b></div>)}</div><div className="core-controls"><label className="field"><span>Modüle göre filtrele</span><select value={filter} onChange={e=>setFilter(e.target.value)}><option>Tümü</option>{modules.map(m=><option key={m.id}>{m.name}</option>)}<option>Blindspot Finder</option><option>Auto Investigation</option><option>Username Search</option></select></label><Field label="Kayıtlarda ara" value={query} onChange={setQuery} placeholder="Başlık, not veya detay..."/></div><div className="core-actions"><button className="secondary-button" onClick={exportData} disabled={!records.length}><Download size={15}/> JSON dışa aktar</button><span>{visible.length} kayıt gösteriliyor</span></div></Panel><Panel title="Ortak kayıtlar" icon={Database}>{visible.length===0?<Empty text="Bu filtrede kayıt yok. UNYI, Blindspot Finder veya diğer modüllerden kayıt ekleyebilirsin."/>:<div className="record-list">{visible.map(r=><Record key={r.id} item={r} onRemove={removeRecord}/>)}</div>}</Panel><Notice>FRENZ Core şu anda yerel ortak kayıt deposu ve analiz görünümüdür. n8n, Elasticsearch, Kibana veya Cloudflare D1 bağlantısı kurulmuş değildir.</Notice></>;
 }
-
 export default App;
