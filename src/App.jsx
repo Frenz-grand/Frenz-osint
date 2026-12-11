@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Activity, ArrowUpRight, Search, ShieldCheck, Radar, ScanSearch,
   Workflow, Network, Menu, X, LockKeyhole, Plus, Trash2, ExternalLink,
@@ -26,7 +26,23 @@ const platforms = [
 function App() {
   const [active, setActive] = useState("overview");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [records, setRecords] = useState([]);
+  const [records, setRecords] = useState(() => {
+    try {
+      const saved = localStorage.getItem("frenz-osint-records");
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("frenz-osint-records", JSON.stringify(records));
+    } catch {
+      // Storage may be unavailable or full; the current session still works.
+    }
+  }, [records]);
   const selected = modules.find((item) => item.id === active);
   const navigate = (id) => { setActive(id); setMenuOpen(false); };
 
