@@ -1,4 +1,4 @@
-name = "frenz-grand-osint"
+name = "frenz-osint"
 main = "worker/index.js"
 compatibility_date = "2026-12-11"
 
