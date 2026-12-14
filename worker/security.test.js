@@ -40,6 +40,22 @@ const record = {
 };
 
 describe("Worker API security boundaries", () => {
+  it("rejects cross-origin administrator setup and login requests", async () => {
+    const DB = makeDb();
+    const setup = await handleApi(new Request("https://example.test/api/setup", {
+      method: "POST",
+      headers: { origin: "https://attacker.example", "content-type": "application/json" },
+      body: JSON.stringify({ setupSecret: "x", password: "long-enough-password" }),
+    }), { DB, ADMIN_BOOTSTRAP_SECRET: "setup-secret" });
+    const login = await handleApi(new Request("https://example.test/api/login", {
+      method: "POST",
+      headers: { origin: "https://attacker.example", "content-type": "application/json" },
+      body: JSON.stringify({ username: "admin", password: "password" }),
+    }), { DB });
+    expect(setup.status).toBe(403);
+    expect(login.status).toBe(403);
+  });
+
   it("does not reveal records to a request with a wrong token", async () => {
     const response = await handleApi(
       new Request("https://example.test/api/records", {
