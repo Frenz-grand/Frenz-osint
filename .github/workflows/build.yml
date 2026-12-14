@@ -1,5 +1,5 @@
 name: Build and test
-# CI validation workflow
+# CI validation workflow - includes admin session security checks
 
 on:
   push:
