@@ -49,6 +49,7 @@ describe("Cloudflare Worker API", () => {
       ok: true,
       service: "FRENZ GRAND OSINT API",
       databaseConfigured: false,
+      databaseReady: false,
     });
   });
 
