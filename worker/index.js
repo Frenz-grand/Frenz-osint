@@ -55,6 +55,45 @@ function validRecord(input) {
   return true;
 }
 
+
+const SESSION_COOKIE = "__Host-frenz_admin";
+const SESSION_DAYS = 7;
+const encoder = new TextEncoder();
+const toBase64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+const fromBase64 = (value) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+async function sha256(value) {
+  return toBase64(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
+}
+async function passwordHash(password, salt) {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: fromBase64(salt), iterations: 310000, hash: "SHA-256" }, key, 256);
+  return toBase64(bits);
+}
+function getCookie(request, name) {
+  const raw = request.headers.get("cookie") || "";
+  for (const part of raw.split(";")) {
+    const index = part.indexOf("=");
+    if (index > 0 && part.slice(0, index).trim() === name) return part.slice(index + 1).trim();
+  }
+  return "";
+}
+function cookieHeader(value, maxAge) {
+  return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
+}
+function sameOrigin(request) {
+  const origin = request.headers.get("origin");
+  return !origin || origin === new URL(request.url).origin;
+}
+async function currentAdmin(request, env) {
+  const token = getCookie(request, SESSION_COOKIE);
+  if (!token || !env.DB) return null;
+  const tokenHash = await sha256(token);
+  const row = await env.DB.prepare(
+    "SELECT admin_users.id, admin_users.username FROM admin_sessions JOIN admin_users ON admin_users.id = admin_sessions.admin_id WHERE admin_sessions.token_hash = ? AND admin_sessions.expires_at > ?"
+  ).bind(tokenHash, new Date().toISOString()).first();
+  return row || null;
+}
+
 async function handleApi(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/api/health" && request.method === "GET") {
@@ -66,10 +105,69 @@ async function handleApi(request, env) {
     return json({ ok: true, service: "FRENZ GRAND OSINT API", databaseConfigured: true, databaseReady: true });
   }
 
+
+  if (url.pathname === "/api/setup/status" && request.method === "GET") {
+    if (!env.DB) return json({ configured: false, error: "Database unavailable." }, 503);
+    const row = await env.DB.prepare("SELECT COUNT(*) AS count FROM admin_users").first();
+    return json({ setupRequired: Number(row?.count || 0) === 0 });
+  }
+
+  if (url.pathname === "/api/setup" && request.method === "POST") {
+    if (!sameOrigin(request)) return json({ error: "Cross-origin request rejected." }, 403);
+    if (!env.DB || !env.ADMIN_BOOTSTRAP_SECRET) return json({ error: "Administrator setup is not configured." }, 503);
+    const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM admin_users").first();
+    if (Number(count?.count || 0) !== 0) return json({ error: "Administrator already exists." }, 409);
+    let input;
+    try { input = await request.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
+    if (!await tokenMatches(String(input?.setupSecret || ""), env.ADMIN_BOOTSTRAP_SECRET)) return json({ error: "Invalid setup key." }, 401);
+    const password = typeof input?.password === "string" ? input.password : "";
+    if (password.length < 12 || password.length > 128) return json({ error: "Password must be 12–128 characters." }, 400);
+    const salt = toBase64(crypto.getRandomValues(new Uint8Array(16)));
+    const hash = await passwordHash(password, salt);
+    const id = crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO admin_users (id, username, password_salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?)")
+      .bind(id, "admin", salt, hash, new Date().toISOString()).run();
+    return json({ ok: true, message: "Administrator created. Sign in to continue." }, 201);
+  }
+
+  if (url.pathname === "/api/login" && request.method === "POST") {
+    if (!sameOrigin(request)) return json({ error: "Cross-origin request rejected." }, 403);
+    if (!env.DB) return json({ error: "Database unavailable." }, 503);
+    let input;
+    try { input = await request.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
+    const username = cleanText(input?.username, 40);
+    const password = typeof input?.password === "string" ? input.password : "";
+    const row = await env.DB.prepare("SELECT id, password_salt, password_hash FROM admin_users WHERE username = ?").bind(username).first();
+    if (!row || !await tokenMatches(await passwordHash(password, row.password_salt), row.password_hash)) {
+      return json({ error: "Invalid username or password." }, 401);
+    }
+    const token = toBase64(crypto.getRandomValues(new Uint8Array(32)));
+    const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
+    await env.DB.prepare("INSERT INTO admin_sessions (token_hash, admin_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+      .bind(await sha256(token), row.id, expiresAt, new Date().toISOString()).run();
+    return new Response(JSON.stringify({ ok: true, username }), {
+      headers: { ...JSON_HEADERS, "set-cookie": cookieHeader(token, SESSION_DAYS * 86400) },
+    });
+  }
+
+  if (url.pathname === "/api/session" && request.method === "GET") {
+    const admin = await currentAdmin(request, env);
+    return admin ? json({ authenticated: true, username: admin.username }) : json({ authenticated: false }, 401);
+  }
+
+  if (url.pathname === "/api/logout" && request.method === "POST") {
+    if (!sameOrigin(request)) return json({ error: "Cross-origin request rejected." }, 403);
+    const token = getCookie(request, SESSION_COOKIE);
+    if (token && env.DB) await env.DB.prepare("DELETE FROM admin_sessions WHERE token_hash = ?").bind(await sha256(token)).run();
+    return new Response(JSON.stringify({ ok: true }), {
+      headers: { ...JSON_HEADERS, "set-cookie": cookieHeader("", 0) },
+    });
+  }
+
   if (!url.pathname.startsWith("/api/")) return null;
   if (!env.DB) return json({ error: "Database binding is not configured." }, 503);
   if (!env.API_TOKEN) return json({ error: "API authentication is not configured." }, 503);
-  if (!await authorized(request, env)) return json({ error: "Unauthorized." }, 401);
+  const admin = await currentAdmin(request, env);\n  if (!admin && !await authorized(request, env)) return json({ error: "Unauthorized." }, 401);
 
   if (url.pathname === "/api/records" && request.method === "GET") {
     const result = await env.DB.prepare(
