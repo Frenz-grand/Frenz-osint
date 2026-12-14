@@ -166,8 +166,8 @@ async function handleApi(request, env) {
 
   if (!url.pathname.startsWith("/api/")) return null;
   if (!env.DB) return json({ error: "Database binding is not configured." }, 503);
-  if (!env.API_TOKEN) return json({ error: "API authentication is not configured." }, 503);
   const admin = await currentAdmin(request, env);
+  if (!admin && !env.API_TOKEN) return json({ error: "API authentication is not configured." }, 503);
   if (!admin && !await authorized(request, env)) return json({ error: "Unauthorized." }, 401);
 
   if (url.pathname === "/api/records" && request.method === "GET") {
