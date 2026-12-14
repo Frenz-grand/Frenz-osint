@@ -58,7 +58,12 @@ function validRecord(input) {
 async function handleApi(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/api/health" && request.method === "GET") {
-    return json({ ok: true, service: "FRENZ GRAND OSINT API", databaseConfigured: Boolean(env.DB) });
+    if (!env.DB) {
+      return json({ ok: true, service: "FRENZ GRAND OSINT API", databaseConfigured: false, databaseReady: false });
+    }
+    // Read-only production check: confirms the migrated table is reachable.
+    await env.DB.prepare("SELECT 1 FROM workspace_records LIMIT 1").all();
+    return json({ ok: true, service: "FRENZ GRAND OSINT API", databaseConfigured: true, databaseReady: true });
   }
 
   if (!url.pathname.startsWith("/api/")) return null;
