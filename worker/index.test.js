@@ -61,7 +61,7 @@ describe("Cloudflare Worker API", () => {
     expect(response.status).toBe(401);
   });
 
-  it("stores and returns records only after bearer authentication", async () => {
+  it("creates, lists, and deletes an authenticated record", async () => {
     const DB = makeDb();
     const env = { DB, API_TOKEN: "test-secret" };
     const headers = { authorization: "Bearer test-secret" };
@@ -76,12 +76,29 @@ describe("Cloudflare Worker API", () => {
     expect(created.status).toBe(201);
     const createdBody = await created.json();
     expect(createdBody.record.module).toBe("UNYI");
+    expect(createdBody.record.id).toBeTruthy();
 
     const listed = await handleApi(
       new Request("https://example.test/api/records", { headers }),
       env,
     );
     expect((await listed.json()).records).toHaveLength(1);
+
+    const deleted = await handleApi(
+      new Request(`https://example.test/api/records/${createdBody.record.id}`, {
+        method: "DELETE",
+        headers,
+      }),
+      env,
+    );
+    expect(deleted.status).toBe(200);
+    expect(await deleted.json()).toEqual({ ok: true });
+
+    const listedAfterDelete = await handleApi(
+      new Request("https://example.test/api/records", { headers }),
+      env,
+    );
+    expect((await listedAfterDelete.json()).records).toHaveLength(0);
   });
 
   it("rejects unsafe URL schemes and unsupported modules", () => {
