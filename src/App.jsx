@@ -38,10 +38,46 @@ function App() {
   const [active, setActive] = useState("overview");
   const [menuOpen, setMenuOpen] = useState(false);
   const [records, setRecords] = useStoredState("frenz-grand-workspace-v2", []);
+  const [serverSession, setServerSession] = useState(false);
   const selected = modules.find((item) => item.id === active);
   const navigate = (id) => { setActive(id); setMenuOpen(false); };
-  const addRecord = (record) => setRecords(old => [{ ...record, id: crypto.randomUUID(), createdAt: new Date().toISOString() }, ...old]);
-  const removeRecord = (id) => setRecords(old => old.filter(item => item.id !== id));
+  useEffect(() => {
+    let alive = true;
+    const syncServerRecords = async () => {
+      try {
+        const session = await fetch("/api/session", { credentials: "include" });
+        if (!session.ok) { if (alive) setServerSession(false); return; }
+        const response = await fetch("/api/records", { credentials: "include" });
+        if (!response.ok) throw new Error("Server records unavailable");
+        const data = await response.json();
+        if (alive) { setRecords(Array.isArray(data.records) ? data.records : []); setServerSession(true); }
+      } catch { if (alive) setServerSession(false); }
+    };
+    syncServerRecords();
+    window.addEventListener("frenz-admin-session", syncServerRecords);
+    return () => { alive = false; window.removeEventListener("frenz-admin-session", syncServerRecords); };
+  }, [setRecords]);
+  const addRecord = async (record) => {
+    if (serverSession) {
+      try {
+        const response = await fetch("/api/records", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(record) });
+        if (!response.ok) throw new Error("Sunucu kaydı başarısız");
+        const data = await response.json();
+        setRecords(old => [data.record, ...old]);
+        return;
+      } catch { window.alert("Sunucuya kaydedilemedi. Oturumunu ve bağlantını kontrol et; kayıt yerel olarak eklenmedi."); return; }
+    }
+    setRecords(old => [{ ...record, id: crypto.randomUUID(), createdAt: new Date().toISOString() }, ...old]);
+  };
+  const removeRecord = async (id) => {
+    if (serverSession) {
+      try {
+        const response = await fetch(`/api/records/${id}`, { method: "DELETE", credentials: "include" });
+        if (!response.ok) throw new Error("Sunucu kaydı silinemedi");
+      } catch { window.alert("Sunucu kaydı silinemedi. Oturumunu ve bağlantını kontrol et."); return; }
+    }
+    setRecords(old => old.filter(item => item.id !== id));
+  };
 
   return (
     <div className="app-shell">
@@ -56,7 +92,7 @@ function App() {
       </aside>
       {menuOpen && <button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Menüyü kapat"/>}
       <main className="main-area">
-        <header className="topbar"><button className="icon-button mobile-menu" onClick={()=>setMenuOpen(true)} aria-label="Menüyü aç"><Menu size={21}/></button><div className="breadcrumb">FRENZ GRAND OSINT <span>/</span> {selected?selected.name:"OVERVIEW"}</div><div className="top-status"><span className="status-dot"/> LOCAL WORKSPACE</div></header>
+        <header className="topbar"><button className="icon-button mobile-menu" onClick={()=>setMenuOpen(true)} aria-label="Menüyü aç"><Menu size={21}/></button><div className="breadcrumb">FRENZ GRAND OSINT <span>/</span> {selected?selected.name:"OVERVIEW"}</div><div className="top-status"><span className="status-dot"/> {serverSession ? "SECURE D1 SESSION" : "LOCAL WORKSPACE"}</div></header>
         {active === "admin" ? <section className="content"><AdminPanel /></section> : selected ? <section className="content">
           <button className="back-link" onClick={()=>navigate("overview")}>← Genel bakış</button>
           <div className="module-hero"><div className="module-icon"><selected.icon size={27}/></div><div><div className="eyebrow">FRENZ MODULE</div><h1>{selected.name}</h1><p className="module-full">{selected.full}</p></div><span className="planned-pill ready-pill">{selected.status}</span></div>
