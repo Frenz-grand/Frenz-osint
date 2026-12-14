@@ -14,6 +14,7 @@ async function api(path, options = {}) {
 
 export default function AdminPanel() {
   const [setupRequired,setSetupRequired] = useState(null);
+  const [health,setHealth] = useState(null);
   const [authenticated,setAuthenticated] = useState(false);
   const [username,setUsername] = useState("admin");
   const [setupSecret,setSetupSecret] = useState("");
@@ -34,6 +35,7 @@ export default function AdminPanel() {
   };
   useEffect(() => {
     let alive = true;
+    api("/api/health").then(setHealth).catch(() => setHealth(null));
     Promise.all([api("/api/setup/status"),api("/api/session").catch(() => ({authenticated:false}))])
       .then(async ([setup,session]) => {
         if (!alive) return;
@@ -71,6 +73,10 @@ export default function AdminPanel() {
       <div style={{width:44,height:44,borderRadius:12,background:"#172b45",display:"grid",placeItems:"center"}}><ShieldCheck size={23}/></div>
       <div><div style={{fontSize:12,letterSpacing:2,color:"#8ea8c9"}}>FRENZ GRAND · CONTROL</div><h1 style={{margin:"3px 0",fontSize:26}}>Yönetici paneli</h1></div>
       {authenticated && <button onClick={logout} style={{...buttonStyle,marginLeft:"auto",background:"#25364d",color:"#fff"}}><LogOut size={15} style={{verticalAlign:"middle",marginRight:6}}/>Çıkış</button>}
+    </div>
+    <div style={{...panelStyle,display:"flex",gap:14,alignItems:"center",flexWrap:"wrap"}}>
+      <div style={{flex:1,minWidth:160}}><div style={{fontSize:12,color:"#9bb1cd"}}>API DURUMU</div><strong>{health?.ok ? "Çalışıyor" : "Kontrol edilemiyor"}</strong><div style={{fontSize:12,color:"#8ba4c2",marginTop:4}}>{health?.service || "FRENZ GRAND OSINT API"}</div></div>
+      <div><div style={{fontSize:12,color:"#9bb1cd"}}>D1 VERİTABANI</div><strong>{health?.databaseReady ? "Bağlı" : health?.databaseConfigured ? "Hazır değil" : "Yapılandırılmadı"}</strong></div>
     </div>
     {error && <div role="alert" style={{...panelStyle,borderColor:"#8d4545",color:"#ffb7b7"}}><AlertCircle size={16}/> {error}</div>}
     {message && <div role="status" style={{...panelStyle,borderColor:"#326b59",color:"#9be3c4"}}><CheckCircle2 size={16}/> {message}</div>}
