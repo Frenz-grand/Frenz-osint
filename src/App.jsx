@@ -50,7 +50,27 @@ function App() {
         const response = await fetch("/api/records", { credentials: "include" });
         if (!response.ok) throw new Error("Server records unavailable");
         const data = await response.json();
-        if (alive) { setRecords(Array.isArray(data.records) ? data.records : []); setServerSession(true); }
+        const remote = Array.isArray(data.records) ? [...data.records] : [];
+        const local = readStored("frenz-grand-workspace-v2", []);
+        const notMigrated = [];
+        for (const item of local.slice(0, 500)) {
+          const exists = remote.some(saved =>
+            saved.module === item.module && saved.kind === item.kind &&
+            saved.title === item.title && (saved.url || "") === (item.url || "") &&
+            (saved.note || "") === (item.note || "")
+          );
+          if (exists) continue;
+          try {
+            const created = await fetch("/api/records", {
+              method: "POST", credentials: "include",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(item)
+            });
+            if (created.ok) remote.unshift((await created.json()).record);
+            else notMigrated.push(item);
+          } catch { notMigrated.push(item); }
+        }
+        if (alive) { setRecords([...remote, ...notMigrated]); setServerSession(true); }
       } catch { if (alive) setServerSession(false); }
     };
     syncServerRecords();
