@@ -2,6 +2,11 @@ name: Apply D1 migrations
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/d1-migrate.yml"
 
 permissions:
   contents: read
