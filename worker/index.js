@@ -137,10 +137,23 @@ async function handleApi(request, env) {
     try { input = await request.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
     const username = cleanText(input?.username, 40);
     const password = typeof input?.password === "string" ? input.password : "";
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const ipHash = await sha256(request.headers.get("cf-connecting-ip") || "unknown");
+    const attempts = await env.DB.prepare("SELECT attempts, window_started_at FROM admin_login_attempts WHERE ip_hash = ?").bind(ipHash).first();
+    const windowStart = attempts?.window_started_at ? Date.parse(attempts.window_started_at) : 0;
+    const withinWindow = Number.isFinite(windowStart) && now.getTime() - windowStart < 15 * 60 * 1000;
+    if (withinWindow && Number(attempts?.attempts || 0) >= 8) {
+      return json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, 429);
+    }
     const row = await env.DB.prepare("SELECT id, password_salt, password_hash FROM admin_users WHERE username = ?").bind(username).first();
     if (!row || !await tokenMatches(await passwordHash(password, row.password_salt), row.password_hash)) {
+      await env.DB.prepare(
+        "INSERT INTO admin_login_attempts (ip_hash, attempts, window_started_at) VALUES (?, 1, ?) ON CONFLICT(ip_hash) DO UPDATE SET attempts = CASE WHEN admin_login_attempts.window_started_at <= ? THEN 1 ELSE admin_login_attempts.attempts + 1 END, window_started_at = CASE WHEN admin_login_attempts.window_started_at <= ? THEN excluded.window_started_at ELSE admin_login_attempts.window_started_at END"
+      ).bind(ipHash, nowIso, new Date(now.getTime() - 15 * 60 * 1000).toISOString(), new Date(now.getTime() - 15 * 60 * 1000).toISOString()).run();
       return json({ error: "Invalid username or password." }, 401);
     }
+    await env.DB.prepare("DELETE FROM admin_login_attempts WHERE ip_hash = ?").bind(ipHash).run();
     const token = toBase64(crypto.getRandomValues(new Uint8Array(32)));
     const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
     await env.DB.prepare("INSERT INTO admin_sessions (token_hash, admin_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
