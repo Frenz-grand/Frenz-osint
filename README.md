@@ -56,3 +56,12 @@ The Worker fails closed when the D1 binding or API token is missing. Record rout
 
 ## Safety and data handling
 Use public, lawful sources and systems you own or have permission to assess. A matching username is not proof that profiles belong to the same person. Do not use this project to identify, track, or expose private individuals. Avoid storing sensitive personal data or secrets in research notes.
+
+
+## Administrator panel
+
+The administrator interface uses a one-time bootstrap secret and a server-side password hash. Set `ADMIN_BOOTSTRAP_SECRET` as a Cloudflare Worker secret before first setup; never place it in frontend code or commit it. Apply migration `0002_admin_sessions.sql` to the production D1 database before enabling the panel. The first administrator chooses a password of at least 12 characters in the panel. Login creates an expiring HttpOnly, Secure, SameSite=Strict session cookie. There is no public registration route.
+
+The browser-facing admin session is separate from the legacy service Bearer token. Keep `API_TOKEN` server-side only; never embed it in Vite variables or browser JavaScript.
+
+**Deployment is not automatic from this repository's build workflow.** After review, apply the D1 migration to the production database, set the Worker secret, build the assets, and deploy the Worker through the authorized Cloudflare account. Verify setup status, login, record create/list/delete, and logout on the live domain before treating the feature as production-ready.
