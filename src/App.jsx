@@ -1,3 +1,4 @@
+import AdminPanel from "./AdminPanel.jsx";
 import { useEffect, useMemo, useState } from "react";
 import {
   Activity, ArrowUpRight, Search, ShieldCheck, Radar, ScanSearch,
@@ -48,6 +49,7 @@ function App() {
         <div className="brand"><div className="brand-mark">FG</div><div><strong>FRENZ GRAND</strong><span>OSINT WORKSPACE</span></div><button className="icon-button close-menu" onClick={() => setMenuOpen(false)} aria-label="Menüyü kapat"><X size={19}/></button></div>
         <div className="side-label">ÇALIŞMA ALANI</div>
         <button className={`nav-item ${active === "overview" ? "active" : ""}`} onClick={() => navigate("overview")}><Activity size={18}/> Genel Bakış</button>
+        <button className={`nav-item ${active === "admin" ? "active" : ""}`} onClick={() => navigate("admin")}><LockKeyhole size={18}/> Yönetici paneli</button>
         <div className="side-label module-label">MODÜLLER</div>
         {modules.map(item => { const Icon=item.icon; return <button key={item.id} className={`nav-item ${active===item.id?"active":""}`} onClick={()=>navigate(item.id)}><Icon size={18}/><span>{item.name}</span></button>; })}
         <div className="sidebar-bottom"><div className="safe-note"><ShieldCheck size={17}/><span>Public-source research<br/>Yetkili kullanım</span></div><span className="version">FOUNDATION BUILD · 0.3.0</span></div>
@@ -55,7 +57,7 @@ function App() {
       {menuOpen && <button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Menüyü kapat"/>}
       <main className="main-area">
         <header className="topbar"><button className="icon-button mobile-menu" onClick={()=>setMenuOpen(true)} aria-label="Menüyü aç"><Menu size={21}/></button><div className="breadcrumb">FRENZ GRAND OSINT <span>/</span> {selected?selected.name:"OVERVIEW"}</div><div className="top-status"><span className="status-dot"/> LOCAL WORKSPACE</div></header>
-        {selected ? <section className="content">
+        {active === "admin" ? <section className="content"><AdminPanel /></section> : selected ? <section className="content">
           <button className="back-link" onClick={()=>navigate("overview")}>← Genel bakış</button>
           <div className="module-hero"><div className="module-icon"><selected.icon size={27}/></div><div><div className="eyebrow">FRENZ MODULE</div><h1>{selected.name}</h1><p className="module-full">{selected.full}</p></div><span className="planned-pill ready-pill">{selected.status}</span></div>
           {active==="unyi" && <UNYI records={records} addRecord={addRecord} removeRecord={removeRecord}/>}
