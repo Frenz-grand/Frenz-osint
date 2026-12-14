@@ -1,4 +1,5 @@
 name: Build and test
+# CI validation workflow
 
 on:
   push:
