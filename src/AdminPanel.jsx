@@ -51,14 +51,14 @@ export default function AdminPanel() {
         setSetupRequired(false); setSetupSecret(""); setMessage("Yönetici hesabı oluşturuldu. Şimdi giriş yap.");
       } else {
         await api("/api/login",{method:"POST",body:JSON.stringify({username,password})});
-        setAuthenticated(true); setPassword(""); await loadRecords(); setMessage("Güvenli yönetici oturumu açıldı.");
+        setAuthenticated(true); setPassword(""); await loadRecords(); window.dispatchEvent(new Event("frenz-admin-session")); setMessage("Güvenli yönetici oturumu açıldı.");
       }
     } catch(e) { setError(e.message); }
     finally { setBusy(false); }
   };
   const logout = async () => {
     try { await api("/api/logout",{method:"POST",body:"{}"}); } catch {}
-    setAuthenticated(false); setRecords([]); setMessage("Oturum kapatıldı.");
+    setAuthenticated(false); setRecords([]); window.dispatchEvent(new Event("frenz-admin-session")); setMessage("Oturum kapatıldı.");
   };
   const remove = async (id) => {
     if (!window.confirm("Bu kaydı kalıcı olarak silmek istiyor musun?")) return;
