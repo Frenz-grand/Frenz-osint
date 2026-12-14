@@ -182,6 +182,9 @@ async function handleApi(request, env) {
   const admin = await currentAdmin(request, env);
   if (!admin && !env.API_TOKEN) return json({ error: "API authentication is not configured." }, 503);
   if (!admin && !await authorized(request, env)) return json({ error: "Unauthorized." }, 401);
+  if (admin && ["POST", "DELETE", "PUT", "PATCH"].includes(request.method) && !sameOrigin(request)) {
+    return json({ error: "Cross-origin request rejected." }, 403);
+  }
 
   if (url.pathname === "/api/records" && request.method === "GET") {
     const result = await env.DB.prepare(
