@@ -96,42 +96,86 @@ async function currentAdmin(request, env) {
 }
 
 async function publicSearch(query) {
-  const encoded = encodeURIComponent(query);
-  const wikiUrl = "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=" + encoded + "&format=json&utf8=1&srlimit=8";
-  const crossrefUrl = "https://api.crossref.org/works?query.title=" + encoded + "&rows=8&select=title,URL,published,container-title,DOI,type";
-  const headers = { "user-agent": "FRENZ-GRAND-OSINT/0.4 (public-source research)" };
-  const [wikiResponse, crossrefResponse] = await Promise.all([
-    fetch(wikiUrl, { headers, signal: AbortSignal.timeout(9000) }).catch(() => null),
-    fetch(crossrefUrl, { headers, signal: AbortSignal.timeout(9000) }).catch(() => null),
-  ]);
+  const q = encodeURIComponent(query);
+  const headers = { "user-agent": "FRENZ-GRAND-OSINT/0.5 (public-source research)" };
+  const requests = [
+    ["Wikipedia", "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=" + q + "&format=json&utf8=1&srlimit=8"],
+    ["Crossref", "https://api.crossref.org/works?query=" + q + "&rows=8&select=title,URL,published,container-title,DOI,type"],
+    ["OpenAlex", "https://api.openalex.org/works?search=" + q + "&per-page=8&select=title,doi,publication_date,primary_location"],
+    ["Hacker News", "https://hn.algolia.com/api/v1/search?query=" + q + "&tags=story"],
+    ["Stack Exchange", "https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&q=" + q + "&site=stackoverflow&pagesize=8"],
+    ["GDELT News", "https://api.gdeltproject.org/api/v2/doc/doc?query=" + q + "&mode=ArtList&format=json&maxrecords=8&sort=HybridRel"],
+    ["arXiv", "https://export.arxiv.org/api/query?search_query=all:" + q + "&start=0&max_results=8"],
+  ];
+  const responses = await Promise.all(requests.map(async ([name, endpoint]) => {
+    try {
+      const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(10000) });
+      if (!response.ok) return [name, null];
+      return [name, await response.text()];
+    } catch { return [name, null]; }
+  }));
   const results = [];
-  if (wikiResponse && wikiResponse.ok) {
-    const data = await wikiResponse.json().catch(() => ({}));
-    for (const item of (data && data.query && data.query.search) || []) {
-      results.push({ source: "Wikipedia", title: String(item.title || "").slice(0, 240), url: "https://en.wikipedia.org/?curid=" + encodeURIComponent(item.pageid), snippet: String(item.snippet || "").replace(/<[^>]*>/g, " ").replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&amp;/g, "&").slice(0, 500), published: "" });
-    }
-  }
-  if (crossrefResponse && crossrefResponse.ok) {
-    const data = await crossrefResponse.json().catch(() => ({}));
-    for (const item of (data && data.message && data.message.items) || []) {
-      const title = Array.isArray(item.title) ? item.title[0] : "";
-      if (!title || !item.URL) continue;
-      const dateParts = item.published && item.published["date-parts"] && item.published["date-parts"][0] || [];
-      results.push({ source: "Crossref", title: String(title).slice(0, 240), url: String(item.URL).slice(0, 2048), snippet: [item["container-title"] && item["container-title"][0], item.type, item.DOI ? "DOI: " + item.DOI : ""].filter(Boolean).join(" · ").slice(0, 500), published: dateParts.join("-") });
-    }
+  const add = (source, title, url, snippet = "", published = "") => {
+    if (!title || !url) return;
+    try { const parsed = new URL(url); if (!["http:", "https:"].includes(parsed.protocol)) return; } catch { return; }
+    results.push({
+      source,
+      title: String(title).replace(/<[^>]*>/g, " ").slice(0, 240),
+      url: String(url).slice(0, 2048),
+      snippet: String(snippet || "").replace(/<[^>]*>/g, " ").replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&amp;/g, "&").slice(0, 500),
+      published: String(published || "").slice(0, 40),
+    });
+  };
+  for (const [source, body] of responses) {
+    if (!body) continue;
+    try {
+      if (source === "Wikipedia") {
+        const data = JSON.parse(body);
+        for (const x of data?.query?.search || []) add(source, x.title, "https://en.wikipedia.org/?curid=" + x.pageid, x.snippet);
+      } else if (source === "Crossref") {
+        const data = JSON.parse(body);
+        for (const x of data?.message?.items || []) add(source, x.title?.[0], x.URL, [x["container-title"]?.[0], x.type, x.DOI ? "DOI: " + x.DOI : ""].filter(Boolean).join(" · "), x.published?.["date-parts"]?.[0]?.join("-"));
+      } else if (source === "OpenAlex") {
+        const data = JSON.parse(body);
+        for (const x of data?.results || []) add(source, x.title, x.doi || x.primary_location?.landing_page_url, x.primary_location?.source?.display_name || "OpenAlex scholarly record", x.publication_date);
+      } else if (source === "Hacker News") {
+        const data = JSON.parse(body);
+        for (const x of data?.hits || []) add(source, x.title, x.url || (x.objectID ? "https://news.ycombinator.com/item?id=" + x.objectID : ""), x.story_text || "Hacker News public discussion", x.created_at);
+      } else if (source === "Stack Exchange") {
+        const data = JSON.parse(body);
+        for (const x of data?.items || []) add(source, x.title, x.link, "Stack Overflow public Q&A", x.creation_date ? new Date(x.creation_date * 1000).toISOString().slice(0, 10) : "");
+      } else if (source === "GDELT News") {
+        const data = JSON.parse(body);
+        for (const x of data?.articles || []) add(source, x.title, x.url, [x.domain, x.language, x.sourcecountry].filter(Boolean).join(" · "), x.seendate);
+      } else if (source === "arXiv") {
+        const entries = body.match(/<entry>[\s\S]*?<\/entry>/g) || [];
+        for (const entry of entries) {
+          const title = entry.match(/<title>([\s\S]*?)<\/title>/)?.[1]?.replace(/\s+/g, " ").trim();
+          const link = entry.match(/<id>(https?:[^<]+)<\/id>/)?.[1];
+          const summary = entry.match(/<summary>([\s\S]*?)<\/summary>/)?.[1]?.replace(/\s+/g, " ").trim();
+          const date = entry.match(/<published>([^<]+)<\/published>/)?.[1];
+          add(source, title, link, summary, date);
+        }
+      }
+    } catch { /* A failed provider must not stop other sources. */ }
   }
   const seen = new Set();
-  return results.filter(item => { const key = item.url.toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 16);
+  const unique = results.filter(item => {
+    const key = item.url.toLowerCase().replace(/[?#].*$/, "");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, 50);
+  return { results: unique, providers: requests.map(([name]) => name), respondingProviders: [...new Set(unique.map(x => x.source))] };
 }
-
 async function handleApi(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/api/search" && request.method === "GET") {
     const query = cleanText(url.searchParams.get("q"), 160);
     if (query.length < 3) return json({ error: "Arama için en az 3 karakter gir." }, 400);
     if (/^(https?:\/\/)?(www\.)?(instagram|facebook|tiktok|x|twitter|snapchat)\.com\//i.test(query)) return json({ error: "Bu arama yalnızca kurum, proje, teknoloji ve kamuya açık doküman konuları içindir." }, 400);
-    const results = await publicSearch(query);
-    return json({ query, providers: ["Wikipedia", "Crossref"], results, searchedAt: new Date().toISOString(), note: "Sonuçlar herkese açık kaynaklardan gelir; doğruluk ve güncellik ayrıca kontrol edilmelidir." });
+    const search = await publicSearch(query);
+    return json({ query, providers: search.providers, respondingProviders: search.respondingProviders, results: search.results, searchedAt: new Date().toISOString(), note: "Bu arama birden fazla herkese açık kaynağı birleştirir; tüm internetin eksiksiz taraması değildir. Sonuçlar ayrıca doğrulanmalıdır." });
   }
   if (url.pathname === "/api/health" && request.method === "GET") {
     if (!env.DB) {
