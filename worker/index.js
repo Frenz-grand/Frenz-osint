@@ -95,8 +95,44 @@ async function currentAdmin(request, env) {
   return row || null;
 }
 
+async function publicSearch(query) {
+  const encoded = encodeURIComponent(query);
+  const wikiUrl = "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=" + encoded + "&format=json&utf8=1&srlimit=8";
+  const crossrefUrl = "https://api.crossref.org/works?query.title=" + encoded + "&rows=8&select=title,URL,published,container-title,DOI,type";
+  const headers = { "user-agent": "FRENZ-GRAND-OSINT/0.4 (public-source research)" };
+  const [wikiResponse, crossrefResponse] = await Promise.all([
+    fetch(wikiUrl, { headers, signal: AbortSignal.timeout(9000) }).catch(() => null),
+    fetch(crossrefUrl, { headers, signal: AbortSignal.timeout(9000) }).catch(() => null),
+  ]);
+  const results = [];
+  if (wikiResponse && wikiResponse.ok) {
+    const data = await wikiResponse.json().catch(() => ({}));
+    for (const item of (data && data.query && data.query.search) || []) {
+      results.push({ source: "Wikipedia", title: String(item.title || "").slice(0, 240), url: "https://en.wikipedia.org/?curid=" + encodeURIComponent(item.pageid), snippet: String(item.snippet || "").replace(/<[^>]*>/g, " ").replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&amp;/g, "&").slice(0, 500), published: "" });
+    }
+  }
+  if (crossrefResponse && crossrefResponse.ok) {
+    const data = await crossrefResponse.json().catch(() => ({}));
+    for (const item of (data && data.message && data.message.items) || []) {
+      const title = Array.isArray(item.title) ? item.title[0] : "";
+      if (!title || !item.URL) continue;
+      const dateParts = item.published && item.published["date-parts"] && item.published["date-parts"][0] || [];
+      results.push({ source: "Crossref", title: String(title).slice(0, 240), url: String(item.URL).slice(0, 2048), snippet: [item["container-title"] && item["container-title"][0], item.type, item.DOI ? "DOI: " + item.DOI : ""].filter(Boolean).join(" · ").slice(0, 500), published: dateParts.join("-") });
+    }
+  }
+  const seen = new Set();
+  return results.filter(item => { const key = item.url.toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 16);
+}
+
 async function handleApi(request, env) {
   const url = new URL(request.url);
+  if (url.pathname === "/api/search" && request.method === "GET") {
+    const query = cleanText(url.searchParams.get("q"), 160);
+    if (query.length < 3) return json({ error: "Arama için en az 3 karakter gir." }, 400);
+    if (/^(https?:\/\/)?(www\.)?(instagram|facebook|tiktok|x|twitter|snapchat)\.com\//i.test(query)) return json({ error: "Bu arama yalnızca kurum, proje, teknoloji ve kamuya açık doküman konuları içindir." }, 400);
+    const results = await publicSearch(query);
+    return json({ query, providers: ["Wikipedia", "Crossref"], results, searchedAt: new Date().toISOString(), note: "Sonuçlar herkese açık kaynaklardan gelir; doğruluk ve güncellik ayrıca kontrol edilmelidir." });
+  }
   if (url.pathname === "/api/health" && request.method === "GET") {
     if (!env.DB) {
       return json({ ok: true, service: "FRENZ GRAND OSINT API", databaseConfigured: false, databaseReady: false });
