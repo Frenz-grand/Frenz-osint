@@ -3,6 +3,7 @@ const ALLOWED_MODULES = new Set([
   "Blindspot Finder",
   "Auto Investigation",
   "Username Search",
+  "FRENZ Core",
 ]);
 
 const JSON_HEADERS = {
