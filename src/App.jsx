@@ -126,7 +126,7 @@ function App() {
           <div className="section-heading"><div><div className="eyebrow">YOUR TOOLKIT</div><h2>Çalışma modülleri</h2></div><span className="module-count">05 MODULES</span></div>
           <div className="module-grid">{modules.map((item,index)=>{const Icon=item.icon;return <button className="module-card" key={item.id} onClick={()=>navigate(item.id)}><div className="card-top"><div className="card-icon"><Icon size={20}/></div><ArrowUpRight size={17} className="card-arrow"/></div><div className="card-index">0{index+1} / MODULE</div><h3>{item.name}</h3><div className="card-full">{item.full}</div><p>{item.description}</p><div className="card-footer"><span className="planned-dot ready-dot"/> {item.status}</div></button>;})}</div>
           <div className="workspace-strip"><div><strong>{records.length}</strong><span>Ortak çalışma kaydı</span></div><div><strong>5/5</strong><span>Modül bağlantısı</span></div><button className="secondary-button" onClick={()=>navigate("core")}>Çalışma alanını aç <ArrowUpRight size={14}/></button></div>
-          <div className="bottom-note"><ShieldCheck size={17}/><span>Otomatik açık kaynak araması Wikipedia ve Crossref üzerinde çalışır. Sonuçlar UNYI ve FRENZ Core çalışma alanına kaydedilebilir; her bulgu ayrıca doğrulanmalıdır.</span></div>
+          <div className="bottom-note"><ShieldCheck size={17}/><span>Otomatik açık kaynak araması 7 sağlayıcıyı birleştirir. Sonuçlar UNYI ve FRENZ Core çalışma alanına kaydedilebilir; her bulgu ayrıca doğrulanmalıdır.</span></div>
         </section>}
       </main>
     </div>
@@ -162,14 +162,14 @@ function PublicSearch({addRecord}){
     setSaved(old=>({...old,[item.url]:true}));
   };
   return <Panel title="Otomatik açık kaynak araması" icon={Search}>
-    <p className="tool-intro">Kurum, proje, teknoloji ve kamuya açık doküman konularını Wikipedia ve Crossref kaynaklarında otomatik ara. Özel kişileri araştırmak için kullanma.</p>
+    <p className="tool-intro">Kurum, proje, teknoloji ve kamuya açık doküman konularını 7 farklı açık kaynak sağlayıcısında ara. Özel kişileri araştırmak için kullanma.</p>
     <Field label="Aranacak konu" value={query} onChange={setQuery} placeholder="Örn. Cloudflare Workers, açık veri, siber güvenlik"/>
     <button className="primary-button" onClick={runSearch} disabled={loading||query.trim().length<3}>{loading?"Aranıyor...":"Açık kaynaklarda ara"}</button>
     {error&&<p className="form-error">{error}</p>}
-    {searched&&<p className="success-note">{results.length} sonuç bulundu · Wikipedia + Crossref</p>}
+    {searched&&<p className="success-note">{results.length} sonuç bulundu · 7 açık kaynak sağlayıcısı sorgulandı</p>}
     {searched&&results.length===0&&<Empty text="Bu konuda sonuç bulunamadı. Daha genel bir terim deneyebilirsin."/>}
     {results.length>0&&<div className="record-list">{results.map((item,index)=><div className="record" key={item.url+index}><div className="record-main"><strong>{item.title}</strong><small>{item.source}{item.published?" · "+item.published:""}</small><p>{item.snippet||"Açıklama mevcut değil."}</p><a href={item.url} target="_blank" rel="noreferrer">{item.url} <ExternalLink size={12}/></a></div><button className="secondary-button" disabled={!!saved[item.url]} onClick={()=>saveResult(item)}>{saved[item.url]?"Kaydedildi":"UNYI'ye kaydet"}</button></div>)}</div>}
-    <Notice>Sonuçlar Wikipedia ve Crossref'in herkese açık kayıtlarından gelir. Bu sürüm tüm interneti taramaz; kaynakların doğruluğunu ayrıca kontrol et.</Notice>
+    <Notice>Wikipedia, Crossref, OpenAlex, Hacker News, Stack Exchange, GDELT News ve arXiv sorgulanır. Yanıt vermeyen kaynaklar sonuç döndürmeyebilir; bu, tüm internetin eksiksiz taraması değildir.</Notice>
   </Panel>;
 }
 
@@ -195,7 +195,7 @@ function AutoInvestigation({addRecord}){
   const save=()=>{if(!plan)return;addRecord({module:"Auto Investigation",kind:"research-plan",title:plan.subject,detail:plan.goal,note:steps.map((s,i)=>`${done[i]?"[x]":"[ ]"} ${s}`).join("\n"),status:`${completed}/${steps.length} adım tamamlandı`});};
   return <><PublicSearch addRecord={addRecord}/><Panel title="Araştırma planlayıcı" icon={Workflow}><p className="tool-intro">Kendi varlığın, kurumun veya açıkça izin aldığın proje için araştırma planı oluştur ve ilerlemeyi takip et.</p><Field label="Araştırma konusu" value={subject} onChange={setSubject} placeholder="Örn. FRENZ SOFTWARE"/><label className="field"><span>Konu türü</span><select value={kind} onChange={e=>setKind(e.target.value)}><option>Kurum / kuruluş</option><option>Proje / ürün</option><option>Kendi dijital varlığım</option><option>Resmî kamu verisi</option></select></label><label className="field"><span>Araştırma hedefi</span><select value={goal} onChange={e=>setGoal(e.target.value)}><option>Genel açık kaynak araştırması</option><option>Dijital ayak izi ve resmî varlık envanteri</option><option>Güvenlik duruşu (izinli varlıklar)</option><option>Kaynak ve doküman incelemesi</option></select></label><button className="primary-button" onClick={create} disabled={!subject.trim()}><Workflow size={16}/> Plan oluştur</button></Panel>
   {plan&&<Panel title="Araştırma ilerlemesi" icon={ClipboardList}><div className="plan-meta"><strong>{plan.subject}</strong><span>{plan.kind} · {plan.goal}</span></div><div className="progress-track"><span style={{width:`${completed/steps.length*100}%`}}/></div><p className="progress-label">{completed}/{steps.length} adım tamamlandı · %{progress}</p><div className="check-list">{plan.steps.map((s,i)=><label className="check-row" key={i}><input type="checkbox" checked={!!done[i]} onChange={e=>setDone(old=>({...old,[i]:e.target.checked}))}/><span>{s}</span></label>)}</div><button className="primary-button" onClick={save}><Plus size={16}/> Plan durumunu ortak alana kaydet</button></Panel>}
-  <Notice>Otomatik arama Wikipedia ve Crossref üzerinde çalışır. Plan adımları yine kullanıcı tarafından yürütülür; her kaynak ve iddia ayrıca doğrulanmalıdır.</Notice></>;
+  <Notice>Otomatik arama 7 açık kaynak sağlayıcısını sorgular. Plan adımları yine kullanıcı tarafından yürütülür; her kaynak ve iddia ayrıca doğrulanmalıdır.</Notice></>;
 }
 function UsernameSearch({addRecord}){
   const [handle,setHandle]=useState("");const [confirmed,setConfirmed]=useState(false);const [saved,setSaved]=useState(false);const clean=handle.trim().replace(/^@/,"");const valid=/^[a-zA-Z0-9._-]{1,30}$/.test(clean);
