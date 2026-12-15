@@ -249,8 +249,19 @@ export default {
       if (apiResponse) return apiResponse;
       if (!env.ASSETS) return json({ error: "Static asset binding is not configured." }, 503);
       return env.ASSETS.fetch(request);
-    } catch {
-      return json({ error: "The request could not be completed." }, 500);
+    } catch (error) {
+      const url = new URL(request.url);
+      const errorId = crypto.randomUUID();
+      console.error("FRENZ GRAND OSINT request failed", {
+        errorId,
+        path: url.pathname,
+        method: request.method,
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return json({
+        error: "The request could not be completed.",
+        errorId,
+      }, 500);
     }
   },
 };
