@@ -17,3 +17,6 @@ migrations_dir = "migrations"
 [[previews.d1_databases]]
 binding = "DB"
 database_id = "dff07771-2784-471b-b507-e40c23198103"
+
+[triggers]
+crons = ["17 3 * * *"]
