@@ -103,6 +103,36 @@ async function consumeRateLimit(env, scope, identity, limit, windowMs) {
   const retryAfter = Math.max(1, Math.ceil((windowMs - (now - (Number.isFinite(startedAt) ? startedAt : now))) / 1000));
   return { allowed: attempts <= limit, remaining: Math.max(0, limit - attempts), retryAfter };
 }
+async function readLimitedRequestJson(request, maxBytes = 16 * 1024) {
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (declaredLength > maxBytes) return { ok: false, tooLarge: true };
+  if (!request.body) return { ok: false, tooLarge: false };
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    total += part.value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      return { ok: false, tooLarge: true };
+    }
+    chunks.push(part.value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return { ok: true, value: JSON.parse(new TextDecoder().decode(bytes)) };
+  } catch {
+    return { ok: false, tooLarge: false };
+  }
+}
+
 async function passwordHash(password, salt) {
   const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: fromBase64(salt), iterations: 100000, hash: "SHA-256" }, key, 256);
@@ -266,8 +296,9 @@ async function handleApi(request, env) {
     if (!setupLimit.allowed) {
       return json({ error: "Too many setup attempts. Try again later." }, 429, { "retry-after": String(setupLimit.retryAfter) });
     }
-    let input;
-    try { input = await request.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
+    const parsedBody = await readLimitedRequestJson(request, 16 * 1024);
+    if (!parsedBody.ok) return json({ error: parsedBody.tooLarge ? "Request body is too large." : "Invalid JSON." }, parsedBody.tooLarge ? 413 : 400);
+    const input = parsedBody.value;
     if (!await tokenMatches(String(input?.setupSecret || ""), env.ADMIN_BOOTSTRAP_SECRET)) return json({ error: "Invalid setup key." }, 401);
     const password = typeof input?.password === "string" ? input.password : "";
     if (password.length < 12 || password.length > 128) return json({ error: "Password must be 12–128 characters." }, 400);
@@ -282,8 +313,13 @@ async function handleApi(request, env) {
   if (url.pathname === "/api/login" && request.method === "POST") {
     if (!sameOrigin(request)) return json({ error: "Cross-origin request rejected." }, 403);
     if (!env.DB) return json({ error: "Database unavailable." }, 503);
-    let input;
-    try { input = await request.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
+    const loginLimit = await consumeRateLimit(env, "admin-login", request.headers.get("cf-connecting-ip") || "unknown", 8, 15 * 60 * 1000);
+    if (!loginLimit.allowed) {
+      return json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, 429, { "retry-after": String(loginLimit.retryAfter) });
+    }
+    const parsedBody = await readLimitedRequestJson(request, 16 * 1024);
+    if (!parsedBody.ok) return json({ error: parsedBody.tooLarge ? "Request body is too large." : "Invalid JSON." }, parsedBody.tooLarge ? 413 : 400);
+    const input = parsedBody.value;
     const username = cleanText(input?.username, 40);
     const password = typeof input?.password === "string" ? input.password : "";
     const now = new Date();
@@ -423,4 +459,4 @@ export default {
   },
 };
 
-export { handleApi, tokenMatches, validRecord, consumeRateLimit, applySecurityHeaders, readLimitedText };
+export { handleApi, tokenMatches, validRecord, consumeRateLimit, applySecurityHeaders, readLimitedText, readLimitedRequestJson };
