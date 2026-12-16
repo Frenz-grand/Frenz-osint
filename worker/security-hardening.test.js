@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { applySecurityHeaders, consumeRateLimit, readLimitedText } from "./index.js";
+import { applySecurityHeaders, consumeRateLimit, readLimitedText, readLimitedRequestJson } from "./index.js";
 
 function makeRateLimitDb() {
   const limits = new Map();
@@ -50,6 +50,29 @@ describe("security hardening", () => {
   it("fails closed if rate limiting has no D1 binding", async () => {
     const result = await consumeRateLimit({}, "public-search", "unknown", 8, 900000);
     expect(result.allowed).toBe(false);
+  });
+
+  it("bounds authentication request bodies before JSON parsing", async () => {
+    const valid = new Request("https://example.test/api/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: "admin", password: "example-password" }),
+    });
+    const parsed = await readLimitedRequestJson(valid, 1024);
+    expect(parsed.ok).toBe(true);
+    expect(parsed.value.username).toBe("admin");
+
+    const oversized = new Request("https://example.test/api/login", {
+      method: "POST",
+      body: JSON.stringify({ password: "x".repeat(2048) }),
+    });
+    expect((await readLimitedRequestJson(oversized, 128)).tooLarge).toBe(true);
+
+    const malformed = new Request("https://example.test/api/login", {
+      method: "POST",
+      body: "{not-json",
+    });
+    expect((await readLimitedRequestJson(malformed, 128)).ok).toBe(false);
   });
 
   it("reads bounded upstream responses", async () => {
