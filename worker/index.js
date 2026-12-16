@@ -168,7 +168,7 @@ async function publicSearch(query) {
   ];
   const responses = await Promise.all(requests.map(async ([name, endpoint]) => {
     try {
-      const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(8000), redirect: "follow" });
+      const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(8000), redirect: "manual" });
       if (!response.ok) return [name, null];
       return [name, await readLimitedText(response)];
     } catch { return [name, null]; }
@@ -392,6 +392,14 @@ async function handleApi(request, env) {
 }
 
 export default {
+  async scheduled(_controller, env) {
+    if (!env.DB) return;
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const now = new Date().toISOString();
+    await env.DB.prepare("DELETE FROM api_rate_limits WHERE window_started_at < ?").bind(cutoff).run();
+    await env.DB.prepare("DELETE FROM admin_login_attempts WHERE window_started_at < ?").bind(cutoff).run();
+    await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at <= ?").bind(now).run();
+  },
   async fetch(request, env) {
     try {
       const apiResponse = await handleApi(request, env);
