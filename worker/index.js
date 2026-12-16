@@ -9,11 +9,29 @@ const ALLOWED_MODULES = new Set([
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "cache-control": "no-store",
+  "pragma": "no-cache",
   "x-content-type-options": "nosniff",
 };
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
+const SECURITY_HEADERS = {
+  "content-security-policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; upgrade-insecure-requests",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "x-frame-options": "DENY",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  "cross-origin-opener-policy": "same-origin",
+  "cross-origin-resource-policy": "same-origin",
+};
+
+function applySecurityHeaders(response) {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
+  headers.set("x-content-type-options", "nosniff");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+function json(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extraHeaders } });
 }
 
 async function tokenMatches(provided, expected) {
@@ -65,6 +83,26 @@ const fromBase64 = (value) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0
 async function sha256(value) {
   return toBase64(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
 }
+
+// Atomic D1-backed limits shared across Worker isolates.
+async function consumeRateLimit(env, scope, identity, limit, windowMs) {
+  if (!env.DB) return { allowed: false, remaining: 0, retryAfter: Math.ceil(windowMs / 1000) };
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+  const cutoffIso = new Date(now - windowMs).toISOString();
+  const keyHash = await sha256(String(identity || "unknown"));
+  const row = await env.DB.prepare(
+    "INSERT INTO api_rate_limits (scope, key_hash, attempts, window_started_at) VALUES (?, ?, 1, ?) " +
+    "ON CONFLICT(scope, key_hash) DO UPDATE SET " +
+    "attempts = CASE WHEN api_rate_limits.window_started_at <= ? THEN 1 ELSE api_rate_limits.attempts + 1 END, " +
+    "window_started_at = CASE WHEN api_rate_limits.window_started_at <= ? THEN excluded.window_started_at ELSE api_rate_limits.window_started_at END " +
+    "RETURNING attempts, window_started_at"
+  ).bind(scope, keyHash, nowIso, cutoffIso, cutoffIso).first();
+  const attempts = Number(row?.attempts || (limit + 1));
+  const startedAt = Date.parse(row?.window_started_at || nowIso);
+  const retryAfter = Math.max(1, Math.ceil((windowMs - (now - (Number.isFinite(startedAt) ? startedAt : now))) / 1000));
+  return { allowed: attempts <= limit, remaining: Math.max(0, limit - attempts), retryAfter };
+}
 async function passwordHash(password, salt) {
   const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: fromBase64(salt), iterations: 100000, hash: "SHA-256" }, key, 256);
@@ -95,6 +133,27 @@ async function currentAdmin(request, env) {
   return row || null;
 }
 
+async function readLimitedText(response, maxBytes = 512 * 1024) {
+  const declaredLength = Number(response.headers.get("content-length") || 0);
+  if (declaredLength > maxBytes) throw new Error("Upstream response exceeded size limit.");
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let output = "";
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    total += part.value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error("Upstream response exceeded size limit.");
+    }
+    output += decoder.decode(part.value, { stream: true });
+  }
+  return output + decoder.decode();
+}
+
 async function publicSearch(query) {
   const q = encodeURIComponent(query);
   const headers = { "user-agent": "FRENZ-GRAND-OSINT/0.5 (public-source research)" };
@@ -109,9 +168,9 @@ async function publicSearch(query) {
   ];
   const responses = await Promise.all(requests.map(async ([name, endpoint]) => {
     try {
-      const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(10000) });
+      const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(8000), redirect: "follow" });
       if (!response.ok) return [name, null];
-      return [name, await response.text()];
+      return [name, await readLimitedText(response)];
     } catch { return [name, null]; }
   }));
   const results = [];
@@ -171,6 +230,11 @@ async function publicSearch(query) {
 async function handleApi(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/api/search" && request.method === "GET") {
+    if (!env.DB) return json({ error: "Search is temporarily unavailable." }, 503);
+    const searchLimit = await consumeRateLimit(env, "public-search", request.headers.get("cf-connecting-ip") || "unknown", 8, 15 * 60 * 1000);
+    if (!searchLimit.allowed) {
+      return json({ error: "Arama sınırına ulaşıldı. 15 dakika sonra tekrar dene." }, 429, { "retry-after": String(searchLimit.retryAfter) });
+    }
     const query = cleanText(url.searchParams.get("q"), 160);
     if (query.length < 3) return json({ error: "Arama için en az 3 karakter gir." }, 400);
     if (/^(https?:\/\/)?(www\.)?(instagram|facebook|tiktok|x|twitter|snapchat)\.com\//i.test(query)) return json({ error: "Bu arama yalnızca kurum, proje, teknoloji ve kamuya açık doküman konuları içindir." }, 400);
@@ -198,6 +262,10 @@ async function handleApi(request, env) {
     if (!env.DB || !env.ADMIN_BOOTSTRAP_SECRET) return json({ error: "Administrator setup is not configured." }, 503);
     const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM admin_users").first();
     if (Number(count?.count || 0) !== 0) return json({ error: "Administrator already exists." }, 409);
+    const setupLimit = await consumeRateLimit(env, "admin-setup", request.headers.get("cf-connecting-ip") || "unknown", 5, 15 * 60 * 1000);
+    if (!setupLimit.allowed) {
+      return json({ error: "Too many setup attempts. Try again later." }, 429, { "retry-after": String(setupLimit.retryAfter) });
+    }
     let input;
     try { input = await request.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
     if (!await tokenMatches(String(input?.setupSecret || ""), env.ADMIN_BOOTSTRAP_SECRET)) return json({ error: "Invalid setup key." }, 401);
@@ -327,9 +395,9 @@ export default {
   async fetch(request, env) {
     try {
       const apiResponse = await handleApi(request, env);
-      if (apiResponse) return apiResponse;
-      if (!env.ASSETS) return json({ error: "Static asset binding is not configured." }, 503);
-      return env.ASSETS.fetch(request);
+      if (apiResponse) return applySecurityHeaders(apiResponse);
+      if (!env.ASSETS) return applySecurityHeaders(json({ error: "Static asset binding is not configured." }, 503));
+      return applySecurityHeaders(await env.ASSETS.fetch(request));
     } catch (error) {
       const url = new URL(request.url);
       const errorId = crypto.randomUUID();
@@ -339,12 +407,12 @@ export default {
         method: request.method,
         message: error instanceof Error ? error.message : String(error),
       });
-      return json({
+      return applySecurityHeaders(json({
         error: "The request could not be completed.",
         errorId,
-      }, 500);
+      }, 500));
     }
   },
 };
 
-export { handleApi, tokenMatches, validRecord };
+export { handleApi, tokenMatches, validRecord, consumeRateLimit, applySecurityHeaders, readLimitedText };
