@@ -188,14 +188,55 @@ function Blindspot({addRecord}){
   return <><Panel title="Araştırma boşluğu analizi" icon={ScanSearch}><p className="tool-intro">Özetini ve doğrulama durumunu takip et. Eksik adımlar rapor olarak ortak çalışma alanına eklenebilir.</p><Field label="Araştırma özeti" value={summary} onChange={setSummary} placeholder="Araştırmanın amacı, bulgular ve ulaşılan sonuçlar..." multiline/><div className="check-list">{items.map(([id,label])=><label className="check-row" key={id}><input type="checkbox" checked={!!checks[id]} onChange={e=>setChecks(old=>({...old,[id]:e.target.checked}))}/><span>{label}</span></label>)}</div><div className="analysis-result"><div><strong>{missing.length}</strong><span>kontrol adımı eksik</span></div><div><strong>{items.length-missing.length}/{items.length}</strong><span>kontrol tamamlandı</span></div><div><strong>{risk}</strong><span>öncelik seviyesi</span></div></div><button className="primary-button" disabled={!summary.trim()} onClick={save}><Plus size={16}/> Boşluk raporunu kaydet</button>{summary.trim()&&<div className="result-box"><strong>Önerilen sonraki adımlar</strong>{missing.length?<ul>{missing.map(([id,label])=><li key={id}>{label}</li>)}</ul>:<p>Tüm kontrol adımları işaretlendi. Bu, araştırmanın kesin veya eksiksiz olduğunu kanıtlamaz.</p>}</div>}</Panel><Notice>Kontrol listesi kullanıcı girdisine dayanır; dış kaynakları otomatik taramaz. Kaydedilen boşluk raporları FRENZ Core'da görünür.</Notice></>;
 }
 function AutoInvestigation({addRecord}){
-  const [subject,setSubject]=useState("");const [kind,setKind]=useState("Kurum / kuruluş");const [goal,setGoal]=useState("Genel açık kaynak araştırması");const [plan,setPlan]=useStoredState("frenz-auto-plan",null);const [done,setDone]=useStoredState("frenz-auto-done",{});
+  const [subject,setSubject]=useState("");
+  const [kind,setKind]=useState("Kurum / kuruluş");
+  const [goal,setGoal]=useState("Genel açık kaynak araştırması");
+  const [plan,setPlan]=useStoredState("frenz-auto-plan",null);
+  const [done,setDone]=useStoredState("frenz-auto-done",{});
+  const [authorized,setAuthorized]=useState(false);
+  const [searching,setSearching]=useState(false);
+  const [searchError,setSearchError]=useState("");
+  const [searchResults,setSearchResults]=useState([]);
+  const [searchInfo,setSearchInfo]=useState(null);
   const steps=["Araştırma kapsamını ve yetki sınırını yazılı olarak belirle","Kurumun / projenin resmî web sitesi ve yayınlarını incele","Kamuya açık teknik ve dokümantasyon kaynaklarını topla","Bulguları kaynak URL'si ve tarih bilgisiyle UNYI'ye kaydet","Önemli iddiaları bağımsız kaynaklarla çapraz kontrol et","Blindspot Finder ile eksik kanıtları ve belirsizlikleri değerlendir","Kaynakları, yöntemleri ve sınırlamaları içeren raporu hazırla"];
-  const create=()=>{if(!subject.trim())return;setPlan({subject:subject.trim(),kind,goal,steps});setDone({});};
-  const completed=plan?steps.filter((_,i)=>done[i]).length:0;const progress=plan?Math.round(completed/steps.length*100):0;
-  const save=()=>{if(!plan)return;addRecord({module:"Auto Investigation",kind:"research-plan",title:plan.subject,detail:plan.goal,note:steps.map((s,i)=>`${done[i]?"[x]":"[ ]"} ${s}`).join("\n"),status:`${completed}/${steps.length} adım tamamlandı`});};
-  return <><PublicSearch addRecord={addRecord}/><Panel title="Araştırma planlayıcı" icon={Workflow}><p className="tool-intro">Kendi varlığın, kurumun veya açıkça izin aldığın proje için araştırma planı oluştur ve ilerlemeyi takip et.</p><Field label="Araştırma konusu" value={subject} onChange={setSubject} placeholder="Örn. FRENZ SOFTWARE"/><label className="field"><span>Konu türü</span><select value={kind} onChange={e=>setKind(e.target.value)}><option>Kurum / kuruluş</option><option>Proje / ürün</option><option>Kendi dijital varlığım</option><option>Resmî kamu verisi</option></select></label><label className="field"><span>Araştırma hedefi</span><select value={goal} onChange={e=>setGoal(e.target.value)}><option>Genel açık kaynak araştırması</option><option>Dijital ayak izi ve resmî varlık envanteri</option><option>Güvenlik duruşu (izinli varlıklar)</option><option>Kaynak ve doküman incelemesi</option></select></label><button className="primary-button" onClick={create} disabled={!subject.trim()}><Workflow size={16}/> Plan oluştur</button></Panel>
+  const create=async()=>{
+    const term=subject.trim();
+    if(!term||!authorized||searching)return;
+    const nextPlan={subject:term,kind,goal,steps};
+    setPlan(nextPlan);setDone({});setSearchError("");setSearchResults([]);setSearchInfo(null);setSearching(true);
+    try{
+      const response=await fetch("/api/search?q="+encodeURIComponent(term));
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Otomatik arama tamamlanamadı.");
+      const results=Array.isArray(data.results)?data.results:[];
+      setSearchResults(results);setSearchInfo({providers:data.providers||[],responding:data.respondingProviders||[],searchedAt:data.searchedAt});
+      for(const item of results){
+        addRecord({module:"Auto Investigation",kind:"auto-search-result",title:item.title,url:item.url,host:(()=>{try{return new URL(item.url).hostname}catch{return ""}})(),note:[item.source,item.published?"Yayın: "+item.published:"",item.snippet].filter(Boolean).join(" · "),sourceType:item.source,confidence:"Orta",status:"Otomatik bulundu · Doğrulama bekliyor"});
+      }
+    }catch(error){setSearchError(error.message||"Arama servisine ulaşılamadı.");}
+    finally{setSearching(false);}
+  };
+  const completed=plan?steps.filter((_,i)=>done[i]).length:0;
+  const progress=plan?Math.round(completed/steps.length*100):0;
+  const save=()=>{if(!plan)return;addRecord({module:"Auto Investigation",kind:"research-plan",title:plan.subject,detail:plan.goal,note:steps.map((s,i)=>`${done[i]?"[x]":"[ ]"} ${s}`).join("\\n"),status:`${completed}/${steps.length} adım tamamlandı`});};
+  return <><Panel title="Otomatik araştırma başlat" icon={Workflow}>
+    <p className="tool-intro">Kurum, proje, kendi dijital varlığın veya resmî kamu verisi için konuyu gir. Plan oluşturulduğunda 7 açık kaynak sağlayıcısı otomatik sorgulanır ve bulunan bağlantılar FRENZ Core'a kaydedilir.</p>
+    <Field label="Araştırma konusu" value={subject} onChange={setSubject} placeholder="Örn. FRENZ SOFTWARE, Cloudflare Workers"/>
+    <label className="field"><span>Konu türü</span><select value={kind} onChange={e=>setKind(e.target.value)}><option>Kurum / kuruluş</option><option>Proje / ürün</option><option>Kendi dijital varlığım</option><option>Resmî kamu verisi</option></select></label>
+    <label className="field"><span>Araştırma hedefi</span><select value={goal} onChange={e=>setGoal(e.target.value)}><option>Genel açık kaynak araştırması</option><option>Dijital ayak izi ve resmî varlık envanteri</option><option>Güvenlik duruşu (izinli varlıklar)</option><option>Kaynak ve doküman incelemesi</option></select></label>
+    <label className="check-row consent-row"><input type="checkbox" checked={authorized} onChange={e=>setAuthorized(e.target.checked)}/><span>Bu kurum, proje veya dijital varlık için araştırma yapmaya yetkim var. Özel kişileri araştırmıyorum.</span></label>
+    <button className="primary-button" onClick={create} disabled={!subject.trim()||!authorized||searching}><Workflow size={16}/>{searching?"7 kaynakta otomatik aranıyor…":"Plan oluştur ve otomatik ara"}</button>
+    {searchError&&<p className="form-error">{searchError}</p>}
+  </Panel>
+  {plan&&<Panel title="Otomatik arama sonuçları" icon={Search}>
+    {searching?<p className="tool-intro">Sağlayıcılar sorgulanıyor. Yanıt vermeyen kaynaklar diğer sonuçları durdurmaz.</p>:<p className="success-note"><CheckCircle2 size={15}/>{searchResults.length} sonuç bulundu ve ortak çalışma alanına kaydedildi.</p>}
+    {searchInfo&&<p className="tool-intro">Yanıt veren: {searchInfo.responding.length?searchInfo.responding.join(", "):"Henüz sonuç döndüren kaynak yok"} · Sorgulanan: {searchInfo.providers.length} sağlayıcı</p>}
+    {searchResults.length>0&&<div className="record-list">{searchResults.map((item,index)=><div className="record" key={item.url+index}><div className="record-main"><strong>{item.title}</strong><small>{item.source}{item.published?" · "+item.published:""}</small><p>{item.snippet||"Açıklama mevcut değil."}</p><a href={item.url} target="_blank" rel="noreferrer">{item.url} <ExternalLink size={12}/></a></div></div>)}</div>}
+    {!searching&&!searchResults.length&&!searchError&&<Empty text="Bu sorguda sonuç bulunamadı. Konuyu daha açık veya genel ifadeyle dene."/>}
+    <Notice>Sonuçlar yalnızca herkese açık kaynaklardan gelir. Otomatik eşleşme doğrulanmış bulgu değildir; her bağlantıyı açıp kontrol et.</Notice>
+  </Panel>}
   {plan&&<Panel title="Araştırma ilerlemesi" icon={ClipboardList}><div className="plan-meta"><strong>{plan.subject}</strong><span>{plan.kind} · {plan.goal}</span></div><div className="progress-track"><span style={{width:`${completed/steps.length*100}%`}}/></div><p className="progress-label">{completed}/{steps.length} adım tamamlandı · %{progress}</p><div className="check-list">{plan.steps.map((s,i)=><label className="check-row" key={i}><input type="checkbox" checked={!!done[i]} onChange={e=>setDone(old=>({...old,[i]:e.target.checked}))}/><span>{s}</span></label>)}</div><button className="primary-button" onClick={save}><Plus size={16}/> Plan durumunu ortak alana kaydet</button></Panel>}
-  <Notice>Otomatik arama 7 açık kaynak sağlayıcısını sorgular. Plan adımları yine kullanıcı tarafından yürütülür; her kaynak ve iddia ayrıca doğrulanmalıdır.</Notice></>;
+  <Notice>Otomatik arama Wikipedia, Crossref, OpenAlex, Hacker News, Stack Exchange, GDELT News ve arXiv kaynaklarını sorgular. Sonuçlar tam internet taraması değildir ve ayrıca doğrulanmalıdır.</Notice></>;
 }
 function UsernameSearch({addRecord}){
   const [handle,setHandle]=useState("");const [confirmed,setConfirmed]=useState(false);const [saved,setSaved]=useState(false);const clean=handle.trim().replace(/^@/,"");const valid=/^[a-zA-Z0-9._-]{1,30}$/.test(clean);
