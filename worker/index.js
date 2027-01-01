@@ -170,6 +170,26 @@ async function publicSearch(query) {
 }
 async function handleApi(request, env) {
   const url = new URL(request.url);
+  if (url.pathname === "/api/profile-check/tiktok" && request.method === "GET") {
+    const username = cleanText(url.searchParams.get("username"), 30).replace(/^@/, "");
+    if (!/^[a-zA-Z0-9._-]{1,30}$/.test(username)) return json({ error: "Geçerli bir TikTok kullanıcı adı gir." }, 400);
+    try {
+      const response = await fetch("https://www.tiktok.com/@" + encodeURIComponent(username), {
+        headers: { "user-agent": "Mozilla/5.0 (compatible; FRENZ-GRAND-OSINT/0.5; public-profile-check)", "accept": "text/html,application/xhtml+xml" },
+        redirect: "follow", signal: AbortSignal.timeout(8000),
+      });
+      if (response.status === 404 || response.status === 410) return json({ status: "not_found", username, message: "TikTok herkese açık profil sayfası 404/410 yanıtı verdi." });
+      if (!response.ok) return json({ status: "inconclusive", username, message: "TikTok erişim kontrolünü tamamlamadı (HTTP " + response.status + ")." });
+      const html = (await response.text()).slice(0, 1500000);
+      const hasProfileData = /"userInfo"\s*:|"user"\s*:\s*\{|__UNIVERSAL_DATA_FOR_REHYDRATION__|SIGI_STATE/.test(html);
+      const mentionsHandle = html.toLowerCase().includes(username.toLowerCase());
+      if (hasProfileData && mentionsHandle) return json({ status: "found", username, message: "Herkese açık profil sayfasında profil verisi bulundu. Bu, hesap sahibinin kimliğini ayrıca doğrulamaz." });
+      return json({ status: "inconclusive", username, message: "Sayfa açıldı ancak profil verisi doğrulanamadı; bot koruması veya oturum gereksinimi olabilir." });
+    } catch {
+      return json({ status: "inconclusive", username, message: "TikTok profiline şu anda erişilemedi. Daha sonra tekrar dene veya bağlantıyı manuel aç." });
+    }
+  }
+
   if (url.pathname === "/api/search" && request.method === "GET") {
     const query = cleanText(url.searchParams.get("q"), 160);
     if (query.length < 3) return json({ error: "Arama için en az 3 karakter gir." }, 400);
