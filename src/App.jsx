@@ -84,10 +84,11 @@ function App() {
         if (!response.ok) throw new Error("Sunucu kaydı başarısız");
         const data = await response.json();
         setRecords(old => [data.record, ...old]);
-        return;
-      } catch { window.alert("Sunucuya kaydedilemedi. Oturumunu ve bağlantını kontrol et; kayıt yerel olarak eklenmedi."); return; }
+        return true;
+      } catch { window.alert("Sunucuya kaydedilemedi. Oturumunu ve bağlantını kontrol et; kayıt yerel olarak eklenmedi."); return false; }
     }
     setRecords(old => [{ ...record, id: crypto.randomUUID(), createdAt: new Date().toISOString() }, ...old]);
+    return true;
   };
   const removeRecord = async (id) => {
     if (serverSession) {
@@ -209,10 +210,13 @@ function AutoInvestigation({addRecord}){
       const data=await response.json();
       if(!response.ok)throw new Error(data.error||"Otomatik arama tamamlanamadı.");
       const results=Array.isArray(data.results)?data.results:[];
-      setSearchResults(results);setSearchInfo({providers:data.providers||[],responding:data.respondingProviders||[],searchedAt:data.searchedAt});
+      setSearchResults(results);
+      let savedCount=0;
       for(const item of results){
-        addRecord({module:"Auto Investigation",kind:"auto-search-result",title:item.title,url:item.url,host:(()=>{try{return new URL(item.url).hostname}catch{return ""}})(),note:[item.source,item.published?"Yayın: "+item.published:"",item.snippet].filter(Boolean).join(" · "),sourceType:item.source,confidence:"Orta",status:"Otomatik bulundu · Doğrulama bekliyor"});
+        const saved=await addRecord({module:"Auto Investigation",kind:"auto-search-result",title:item.title,url:item.url,host:(()=>{try{return new URL(item.url).hostname}catch{return ""}})(),note:[item.source,item.published?"Yayın: "+item.published:"",item.snippet].filter(Boolean).join(" · "),sourceType:item.source,confidence:"Orta",status:"Otomatik bulundu · Doğrulama bekliyor"});
+        if(saved)savedCount+=1;
       }
+      setSearchInfo({providers:data.providers||[],responding:data.respondingProviders||[],searchedAt:data.searchedAt,saved:savedCount});
     }catch(error){setSearchError(error.message||"Arama servisine ulaşılamadı.");}
     finally{setSearching(false);}
   };
@@ -229,7 +233,7 @@ function AutoInvestigation({addRecord}){
     {searchError&&<p className="form-error">{searchError}</p>}
   </Panel>
   {plan&&<Panel title="Otomatik arama sonuçları" icon={Search}>
-    {searching?<p className="tool-intro">Sağlayıcılar sorgulanıyor. Yanıt vermeyen kaynaklar diğer sonuçları durdurmaz.</p>:<p className="success-note"><CheckCircle2 size={15}/>{searchResults.length} sonuç bulundu ve ortak çalışma alanına kaydedildi.</p>}
+    {searching?<p className="tool-intro">Sağlayıcılar sorgulanıyor; sonuçlar geldikçe ortak çalışma alanına kaydediliyor.</p>:<p className="success-note"><CheckCircle2 size={15}/>{searchResults.length} sonuç bulundu · {searchInfo?.saved??0} kayıt ortak alana eklendi.</p>}
     {searchInfo&&<p className="tool-intro">Yanıt veren: {searchInfo.responding.length?searchInfo.responding.join(", "):"Henüz sonuç döndüren kaynak yok"} · Sorgulanan: {searchInfo.providers.length} sağlayıcı</p>}
     {searchResults.length>0&&<div className="record-list">{searchResults.map((item,index)=><div className="record" key={item.url+index}><div className="record-main"><strong>{item.title}</strong><small>{item.source}{item.published?" · "+item.published:""}</small><p>{item.snippet||"Açıklama mevcut değil."}</p><a href={item.url} target="_blank" rel="noreferrer">{item.url} <ExternalLink size={12}/></a></div></div>)}</div>}
     {!searching&&!searchResults.length&&!searchError&&<Empty text="Bu sorguda sonuç bulunamadı. Konuyu daha açık veya genel ifadeyle dene."/>}
