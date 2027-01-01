@@ -63,6 +63,7 @@ describe("FRENZ GRAND OSINT unified module workflows", () => {
     render(<App />);
     await openModule("Auto Investigation");
     await user.type(screen.getByLabelText("Araştırma konusu"), "FRENZ SOFTWARE");
+    await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: /Plan oluştur/i }));
     expect(screen.getByText("FRENZ SOFTWARE")).toBeInTheDocument();
     expect(screen.getAllByRole("checkbox")).toHaveLength(7);
