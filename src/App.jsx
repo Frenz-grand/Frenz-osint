@@ -202,7 +202,7 @@ function AutoInvestigation({addRecord}){
   const steps=["Araştırma kapsamını ve yetki sınırını yazılı olarak belirle","Kurumun / projenin resmî web sitesi ve yayınlarını incele","Kamuya açık teknik ve dokümantasyon kaynaklarını topla","Bulguları kaynak URL'si ve tarih bilgisiyle UNYI'ye kaydet","Önemli iddiaları bağımsız kaynaklarla çapraz kontrol et","Blindspot Finder ile eksik kanıtları ve belirsizlikleri değerlendir","Kaynakları, yöntemleri ve sınırlamaları içeren raporu hazırla"];
   const create=async()=>{
     const term=subject.trim();
-    if(!term||!authorized||searching)return;
+    if(!term||searching)return;if(!authorized){setSearchError("Otomatik aramayı başlatmak için yetki onay kutusunu işaretle.");return;}
     const nextPlan={subject:term,kind,goal,steps};
     setPlan(nextPlan);setDone({});setSearchError("");setSearchResults([]);setSearchInfo(null);setSearching(true);
     try{
@@ -229,7 +229,7 @@ function AutoInvestigation({addRecord}){
     <label className="field"><span>Konu türü</span><select value={kind} onChange={e=>setKind(e.target.value)}><option>Kurum / kuruluş</option><option>Proje / ürün</option><option>Kendi dijital varlığım</option><option>Resmî kamu verisi</option></select></label>
     <label className="field"><span>Araştırma hedefi</span><select value={goal} onChange={e=>setGoal(e.target.value)}><option>Genel açık kaynak araştırması</option><option>Dijital ayak izi ve resmî varlık envanteri</option><option>Güvenlik duruşu (izinli varlıklar)</option><option>Kaynak ve doküman incelemesi</option></select></label>
     <label className="check-row consent-row"><input type="checkbox" checked={authorized} onChange={e=>setAuthorized(e.target.checked)}/><span>Bu kurum, proje veya dijital varlık için araştırma yapmaya yetkim var. Özel kişileri araştırmıyorum.</span></label>
-    <button className="primary-button" onClick={create} disabled={!subject.trim()||!authorized||searching}><Workflow size={16}/>{searching?"7 kaynakta otomatik aranıyor…":"Plan oluştur ve otomatik ara"}</button>
+    <button className="primary-button" onClick={create} disabled={!subject.trim()||searching}><Workflow size={16}/>{searching?"7 kaynakta otomatik aranıyor…":"Plan oluştur ve otomatik ara"}</button>
     {searchError&&<p className="form-error">{searchError}</p>}
   </Panel>
   {plan&&<Panel title="Otomatik arama sonuçları" icon={Search}>
