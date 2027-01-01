@@ -67,7 +67,7 @@ describe("FRENZ GRAND OSINT unified module workflows", () => {
     await user.click(screen.getByRole("button", { name: /Plan oluştur/i }));
     expect(screen.getByText("FRENZ SOFTWARE")).toBeInTheDocument();
     expect(screen.getAllByRole("checkbox")).toHaveLength(8);
-    expect(screen.getByText(/Otomatik arama 7 açık kaynak sağlayıcısını sorgular/i)).toBeInTheDocument();
+    expect(screen.getByText(/Wikipedia, Crossref, OpenAlex, Hacker News, Stack Exchange, GDELT News ve arXiv/i)).toBeInTheDocument();
   });
 
   it("Username Search requires authorization before enabling candidate links", async () => {
