@@ -79,7 +79,7 @@ describe("FRENZ GRAND OSINT unified module workflows", () => {
     expect(githubAnchor).not.toHaveAttribute("href");
     await user.click(screen.getByRole("checkbox"));
     expect(screen.getByRole("link", { name: /GitHub/i })).toHaveAttribute("href", "https://github.com/frenz_official");
-    expect(screen.getAllByRole("link")).toHaveLength(7);
+    expect(screen.getAllByRole("link")).toHaveLength(8);
   });
 
   it("Username Search adds an authorized manual-check record to FRENZ Core", async () => {
