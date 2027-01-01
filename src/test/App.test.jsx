@@ -66,7 +66,7 @@ describe("FRENZ GRAND OSINT unified module workflows", () => {
     await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: /Plan oluştur/i }));
     expect(screen.getByText("FRENZ SOFTWARE")).toBeInTheDocument();
-    expect(screen.getAllByRole("checkbox")).toHaveLength(7);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(8);
     expect(screen.getByText(/Otomatik arama 7 açık kaynak sağlayıcısını sorgular/i)).toBeInTheDocument();
   });
 
